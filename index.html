@@ -11,7 +11,7 @@
       --bg: #000000;
       --mx: #00ff41;
       --mx-dim: rgba(0, 255, 65, 0.28);
-      --mx-bg: rgba(0, 4, 2, 0.90);
+      --mx-bg: rgba(0, 4, 2, 0.72);
     }
 
     * {
@@ -39,30 +39,29 @@
       height: 100%;
       display: block;
       background: #000000;
-      will-change: transform;
-      transform: translateZ(0);
     }
 
     #cmd-win {
       position: fixed;
       left: 50%;
       bottom: max(12px, env(safe-area-inset-bottom, 12px));
-      transform: translateX(-50%) translateZ(0);
+      transform: translateX(-50%);
       width: min(560px, calc(100vw - 20px));
       background: var(--mx-bg);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
       border: 1px solid var(--mx-dim);
       border-radius: 6px;
       box-shadow: 0 0 24px rgba(0, 255, 65, 0.08), inset 0 0 12px rgba(0, 0, 0, 0.85);
       z-index: 20;
       overflow: hidden;
       transition: opacity 0.22s ease, transform 0.22s ease;
-      will-change: opacity, transform;
     }
 
     #cmd-win.hidden {
       opacity: 0;
       pointer-events: none;
-      transform: translateX(-50%) translateY(16px) translateZ(0);
+      transform: translateX(-50%) translateY(16px);
     }
 
     #cmd-bar {
@@ -170,7 +169,9 @@
       right: 12px;
       bottom: max(12px, env(safe-area-inset-bottom, 12px));
       padding: 6px 10px;
-      background: rgba(0, 4, 2, 0.90);
+      background: rgba(0, 4, 2, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
       border: 1px solid var(--mx-dim);
       border-radius: 4px;
       color: var(--mx);
@@ -246,7 +247,6 @@
       /* ---------------- Timing (26.0s loop) ---------------- */
       var CYCLE = 26.0;
       var T_TAKEOFF = 2.10;
-      var T_KISS = 10.96;
       var T_LAND = 15.80;
       var T_BOTANIC_END = 19.65;
       var T_FINALE_START = 19.30;
@@ -263,8 +263,7 @@
         "> vine.grow(taper=0.84, spirals=4)",
         "> hero.bloom(bud -> cup -> passionflora)",
         "> field.fibonacci(count=18, shades=dark|mid|light)",
-        "> companion.orbit(helix=true, firefly=active)",
-        "> lake.skim(droplets=18, meteor=true)",
+        "> lake.skim(ripples=true, meteor=true)",
         "> matrix.rain(alpha=0.14, color=#00ff41)",
         "> output.type(\"Ik houd van jou\")",
         "> heart.draw(outline=white, continuous=true)",
@@ -305,7 +304,7 @@
 
       /* ---------------- Canvas Setup ---------------- */
       var canvas = document.getElementById("scene");
-      var ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
+      var ctx = canvas.getContext("2d", { alpha: false });
       var W = 1, H = 1, DPR = 1, CX = 0, CY = 0, FOCAL = 400;
 
       var finaleFontSize = 34;
@@ -431,7 +430,6 @@
       var GLOW_PINK    = makeGlowSprite("rgba(255,155,205,0.40)", "rgba(255,102,168,0.13)");
       var GLOW_WHITE   = makeGlowSprite("rgba(235,244,255,0.34)", "rgba(180,205,245,0.10)");
       var GLOW_BLUE    = makeGlowSprite("rgba(105,205,255,0.48)", "rgba(40,145,255,0.16)");
-      var GLOW_FIREFLY = makeGlowSprite("rgba(255,238,162,0.58)", "rgba(255,210,115,0.16)");
 
       /* ---------------- Zero-GC 3D ASCII Point Pool + Counting Sort ---------------- */
       var MAX_PTS = 16000;
@@ -807,7 +805,7 @@
       ];
       var WATER_Y = -1.62;
 
-      /* ---------------- Stars, Moon, Fireflies, Breeze Petals, Kiss Drops, Landing Petals ---------------- */
+      /* ---------------- Stars, Moon, Fireflies, Breeze Petals, Landing Petals ---------------- */
       var STAR_LIST = [];
       (function buildStars() {
         var rnd = seededRand(91427);
@@ -883,22 +881,6 @@
         }
       })();
 
-      var KISS_DROPS = [];
-      (function buildKissDrops() {
-        var rnd = seededRand(2026);
-        for (var i = 0; i < 18; i++) {
-          var ang = (i / 18) * Math.PI * 2 + (rnd() - 0.5) * 0.22;
-          var spd = 0.55 + rnd() * 0.72;
-          KISS_DROPS.push({
-            vx: Math.cos(ang) * spd,
-            vz: Math.sin(ang) * spd,
-            vy: 1.15 + rnd() * 0.95,
-            c: (i % 3 === 0) ? 25 : ((i % 3 === 1) ? 23 : 27),
-            g: (i & 1) ? 7 : 0
-          });
-        }
-      })();
-
       var LAND_PETALS = [];
       (function buildLandPetals() {
         var cols = [3, 7, 10, 11, 15, 4];
@@ -927,19 +909,10 @@
       var trGly = new Uint8Array(MAX_TRAIL);
       var trHead = 0, lastTrailEmit = -1, trailInit = false;
 
-      var MAX_FF_TRAIL = 42;
-      var ffX = new Float32Array(MAX_FF_TRAIL);
-      var ffY = new Float32Array(MAX_FF_TRAIL);
-      var ffZ = new Float32Array(MAX_FF_TRAIL);
-      var ffAge = new Float32Array(MAX_FF_TRAIL);
-      var ffHead = 0, lastFfEmit = -1;
-
       function clearTrails() {
         trAge.fill(99);
-        ffAge.fill(99);
         trailInit = false;
         lastTrailEmit = -1;
-        lastFfEmit = -1;
       }
 
       /* ---------------- Cantilever Top-Heavy Lily Pose (BOTTOM STAYS 100% LOCKED!) ---------------- */
@@ -1235,8 +1208,8 @@
         }
       }
 
-      /* ---------------- Water Mirror + Wingtip Kiss Droplets ---------------- */
-      function emitWaterPlane(tAbs, tCycle, bfX, bfZ, bfY, alphaScale) {
+      /* ---------------- Water Mirror ---------------- */
+      function emitWaterPlane(tAbs, bfX, bfZ, bfY, alphaScale) {
         if (alphaScale <= 0.02) return;
         for (var rz = -17; rz >= -35; rz -= 1.35) {
           for (var rx = -6.0; rx <= 6.0; rx += 0.92) {
@@ -1273,21 +1246,6 @@
               var c = phase < 0.45 ? 25 : 27;
               pushPoint(projX, projY, projZ, clamp(0.14 * projS, 2.2, 12.5), ringAlpha, g, c);
             }
-          }
-        }
-        if (tCycle >= T_KISS - 0.08 && tCycle <= T_KISS + 1.55) {
-          var dtK = tCycle - (T_KISS - 0.08);
-          var gAcc = 3.3;
-          var kissX = 0.18, kissZ = -24.78;
-          var kFade = 1 - smoothstep(1.10, 1.63, dtK);
-          for (var di = 0; di < KISS_DROPS.length; di++) {
-            var dr = KISS_DROPS[di];
-            var dy = dr.vy * dtK - 0.5 * gAcc * dtK * dtK;
-            if (dy < -0.05) continue;
-            var dx = kissX + dr.vx * dtK;
-            var dz = kissZ + dr.vz * dtK;
-            if (!project(dx, WATER_Y + 0.05 + dy, dz)) continue;
-            pushPoint(projX, projY, projZ, clamp(0.12 * projS, 2.0, 11.0), kFade * alphaScale * 0.95, dr.g, dr.c);
           }
         }
       }
@@ -1620,7 +1578,7 @@
 
           var waterAlpha = botAlpha * smoothstep(8.7, 10.2, t) * (1 - smoothstep(13.8, 15.6, t));
           if (waterAlpha > 0.02) {
-            emitWaterPlane(tAbs, t, bfPos[0], bfPos[2], bfPos[1], waterAlpha);
+            emitWaterPlane(tAbs, bfPos[0], bfPos[2], bfPos[1], waterAlpha);
           }
 
           var heroBloom = easeOutCubic(clamp(t / 1.75, 0.14, 1));
@@ -1715,46 +1673,6 @@
             if (waterAlpha > 0.05 && bfDrawPos[1] > WATER_Y && bfDrawPos[1] < WATER_Y + 2.3) {
               emitButterfly(tAbs, bfDrawPos, activeFwd, flap, bank, bfScale, bfAlpha * waterAlpha, true);
             }
-          }
-
-          var T_FF_IN = 5.4, T_FF_OUT = 11.4;
-          if (t >= T_FF_IN && t <= T_FF_OUT) {
-            var fu = (t - T_FF_IN) / (T_FF_OUT - T_FF_IN);
-            var ffVis = botAlpha * smoothstep(0.0, 0.14, fu) * (1 - smoothstep(0.84, 1.0, fu));
-            var riseUp = smoothstep(0.76, 1.0, fu) * 2.8;
-            var orbitR = lerp(1.05, 0.78, smoothstep(0.0, 0.25, fu)) * (1 + riseUp * 0.28);
-            var theta = fu * Math.PI * 6.5;
-            var cxF = bfDrawPos[0] + Math.cos(theta) * orbitR;
-            var cyF = bfDrawPos[1] + Math.sin(theta * 0.85) * 0.56 + riseUp;
-            var czF = bfDrawPos[2] + Math.sin(theta) * orbitR * 0.72;
-            if (tAbs - lastFfEmit > 0.032) {
-              lastFfEmit = tAbs;
-              ffX[ffHead] = cxF;
-              ffY[ffHead] = cyF;
-              ffZ[ffHead] = czF;
-              ffAge[ffHead] = 0;
-              ffHead = (ffHead + 1) % MAX_FF_TRAIL;
-            }
-            if (project(cxF, cyF, czF)) {
-              pushPoint(projX, projY, projZ, clamp(0.24 * projS, 3.0, 14.0), ffVis, 15, 31);
-              var fgr = 0.72 * projS;
-              if (fgr > 4 && fgr < W * 0.4) {
-                ctx.save();
-                ctx.globalCompositeOperation = "lighter";
-                ctx.globalAlpha = ffVis * 0.60;
-                ctx.drawImage(GLOW_FIREFLY, projX - fgr, projY - fgr, fgr * 2, fgr * 2);
-                ctx.restore();
-              }
-            }
-          }
-          for (var fti = 0; fti < MAX_FF_TRAIL; fti++) {
-            var fa2 = ffAge[fti];
-            if (fa2 > 1.35) continue;
-            ffAge[fti] = fa2 + dt;
-            ffY[fti] += dt * 0.05;
-            if (!project(ffX[fti], ffY[fti], ffZ[fti])) continue;
-            var fta = (1 - fa2 / 1.35) * botAlpha * 0.85;
-            pushPoint(projX, projY, projZ, clamp(0.11 * projS * (1 - fa2 * 0.3), 1.8, 9.5), fta, (fti & 1) ? 7 : 0, (fti % 3 === 0) ? 31 : 30);
           }
 
           if (isFlying && (!trailInit || tAbs - lastTrailEmit > 0.03)) {

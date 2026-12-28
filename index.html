@@ -3,216 +3,552 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>для тебя:</title>
+  <title>passiflora.py</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%; height: 100%; overflow: hidden;
-      background: #090507; color: #f3e8ee;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: #000000; color: #eeedf0;
+      font-family: 'Cascadia Mono', Consolas, 'Courier New', monospace;
     }
-    #app { position: relative; width: 100%; height: 100%; }
+    #app { position: relative; width: 100%; height: 100%; background: #000; }
     canvas { display: block; width: 100%; height: 100%; }
-    .header {
-      position: fixed; top: 18px; left: 0; right: 0;
-      text-align: center; font-size: 20px; letter-spacing: 0.5px;
-      color: rgba(255, 240, 245, 0.92);
-      text-shadow: 0 0 18px rgba(255, 60, 95, 0.45);
-      pointer-events: none; z-index: 2;
+
+    /* Компактное окно Windows PowerShell */
+    .ps-window {
+      position: fixed;
+      left: 10px;
+      right: 10px;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      height: 18vh;
+      min-height: 108px;
+      max-height: 148px;
+      display: flex;
+      flex-direction: column;
+      border-radius: 6px;
+      overflow: hidden;
+      background: rgba(1, 36, 86, 0.90);
+      border: 1px solid rgba(106, 166, 232, 0.42);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.82);
+      backdrop-filter: blur(8px);
+      z-index: 3;
     }
-    .code-window {
-      position: fixed; left: 12px; right: 12px; bottom: 12px;
-      height: 31%; border-radius: 14px;
-      background: rgba(16, 13, 18, 0.88);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(10px);
-      overflow: hidden; z-index: 3;
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+    .ps-window.minimized {
+      height: auto;
+      min-height: 0;
     }
-    .code-bar {
-      display: flex; align-items: center; gap: 7px;
-      padding: 9px 12px;
-      background: rgba(255, 255, 255, 0.03);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-      font-size: 12px; color: rgba(255, 255, 255, 0.65);
+    .ps-window.minimized .ps-body {
+      display: none;
     }
-    .dot { width: 10px; height: 10px; border-radius: 50%; }
-    .dot.r { background: #ff5f56; }
-    .dot.y { background: #ffbd2e; }
-    .dot.g { background: #27c93f; }
-    .code-scroll {
-      height: calc(100% - 31px); overflow: hidden;
-      padding: 10px 14px; font-size: 11.5px; line-height: 1.5;
-      color: rgba(245, 225, 232, 0.82);
+    .ps-titlebar {
+      height: 24px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 0 0 8px;
+      background: #0e1929;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-size: 11px;
+      color: #f2f4f8;
+      user-select: none;
     }
-    .code-inner { will-change: transform; white-space: pre; }
-    .kw { color: #ff7b9c; }
-    .fn { color: #ffd166; }
-    .str { color: #a8e6cf; }
+    .ps-title-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      opacity: 0.95;
+    }
+    .ps-controls {
+      display: flex;
+      align-items: stretch;
+      height: 100%;
+    }
+    .ps-btn {
+      width: 28px;
+      border: none;
+      background: transparent;
+      color: #d6dce6;
+      font-size: 10px;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .ps-btn:active { background: rgba(255, 255, 255, 0.14); }
+    .ps-btn.close:active { background: #c42b1c; color: #fff; }
+
+    .ps-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 5px 9px 6px;
+      font-size: 9.5px;
+      line-height: 1.38;
+      color: #eeedf0;
+      overflow: hidden;
+    }
+    .ps-prompt {
+      flex-shrink: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 3px;
+      color: #eeedf0;
+    }
+    .ps-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      position: relative;
+    }
+    .ps-inner {
+      will-change: transform;
+      white-space: pre;
+    }
+    .kw { color: #f9f1a5; }
+    .fn { color: #61d6d6; }
+    .str { color: #16c60c; }
+    .num { color: #b4b4ff; }
+    .cm { color: #9db0cc; }
+    .cursor {
+      display: inline-block;
+      width: 6px;
+      height: 10px;
+      vertical-align: -1px;
+      background: #eeedf0;
+      margin-left: 2px;
+      animation: blink 1s steps(1, end) infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
   </style>
 </head>
 <body>
   <div id="app">
-    <div class="header">для тебя:</div>
     <canvas id="c"></canvas>
-    <div class="code-window">
-      <div class="code-bar">
-        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-        <span style="margin-left:6px;">bloom.py — main()</span>
+
+    <div class="ps-window" id="psWindow">
+      <div class="ps-titlebar">
+        <div class="ps-title-left">
+          <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="0.5" y="1.5" width="15" height="13" rx="1.5" fill="#1e5fa8" stroke="#6aa6e8" stroke-width="0.9"/>
+            <path d="M4 5l3.5 3L4 11M8.2 11H12" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>Windows PowerShell</span>
+        </div>
+        <div class="ps-controls">
+          <button class="ps-btn" id="btnMin" title="Свернуть">&#x2013;</button>
+          <button class="ps-btn" id="btnMax" title="Размер">&#x25A1;</button>
+          <button class="ps-btn close" id="btnClose" title="Скрыть">&#x2715;</button>
+        </div>
       </div>
-      <div class="code-scroll">
-        <div class="code-inner" id="codeInner"></div>
+
+      <div class="ps-body">
+        <div class="ps-prompt">PS C:\Users\bloom&gt; <span class="kw">python</span> passiflora.py<span class="cursor"></span></div>
+        <div class="ps-scroll">
+          <div class="ps-inner" id="codeInner"></div>
+        </div>
       </div>
     </div>
   </div>
 
   <script>
     const tg = window.Telegram?.WebApp;
-    if (tg) { tg.ready(); tg.expand(); }
-
-    const CODE_LINES = [
-      '<span class="kw">def</span> <span class="fn">petal</span>(layer, i, u, v, bloom):',
-      '    k, length = LAYERS[layer]',
-      '    phi = 2 * math.pi * i / k + layer * 0.07',
-      '    tilt = mix(0.06, 0.30 + layer * 0.21, ease(bloom))',
-      '    a = tilt + curl(layer, bloom) * u * u',
-      '    width = length * math.sin(math.pi * u) ** 0.75',
-      '    <span class="kw">return</span> rotate(phi, along(u * length, a), v * width)',
-      '',
-      '<span class="kw">def</span> <span class="fn">shade</span>(normal, light=(-0.45, -0.70, 0.55)):',
-      '    diffuse = max(0.0, dot(normal, light))',
-      '    rim = (1 - abs(normal.y)) ** 2 * 0.35',
-      '    <span class="kw">return</span> 0.10 + 0.78 * diffuse + rim',
-      '',
-      '<span class="kw">def</span> <span class="fn">render</span>(screen, t):',
-      '    bloom = ease((t - 0.7) / 4.3)',
-      '    zbuf = [math.inf] * screen.cols',
-      '    <span class="kw">for</span> layer, (k, _) <span class="kw">in</span> enumerate(LAYERS):',
-      '        <span class="kw">for</span> i <span class="kw">in</span> range(k):',
-      '            <span class="kw">for</span> u, v <span class="kw">in</span> grid(16, 13):',
-      '                p, n = petal(layer, i, u, v, bloom)',
-      '                screen.put(x, y, ch, rose_red(n))',
-      '',
-      '<span class="kw">def</span> <span class="fn">dissolve</span>(screen, t):',
-      '    <span class="kw">for</span> p <span class="kw">in</span> screen.particles():',
-      '        p.vx += 60 * dt',
-      '        p.y += math.sin(t * 3 + p.phase) * 18 * dt',
-      '        p.fade(1.7)',
-      '',
-      '<span class="kw">def</span> <span class="fn">main</span>():',
-      '    screen = Screen(title=<span class="str">"для тебя:"</span>)',
-      '    <span class="kw">while</span> screen.open:',
-      '        t = screen.time % 15',
-      '        render(screen, t) <span class="kw">if</span> t &lt; 10.6 <span class="kw">else</span> dissolve(screen, t)',
-      '        screen.flip(fps=60)'
-    ];
-    const codeInner = document.getElementById('codeInner');
-    const fullCode = [...CODE_LINES, ...CODE_LINES].join('\n');
-    codeInner.innerHTML = fullCode;
-
-    const canvas = document.getElementById('c');
-    const ctx = canvas.getContext('2d');
-    let w, h, dpr;
-
-    function resize() {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = canvas.clientWidth;
-      h = canvas.clientHeight;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      try {
+        tg.setHeaderColor('#000000');
+        tg.setBackgroundColor('#000000');
+      } catch (_) {}
     }
-    window.addEventListener('resize', resize);
-    resize();
 
-    const glyphs = ['.', ':', '+', '*', '#', '%', '@', 'o'];
-    const particles = Array.from({ length: 420 }, (_, idx) => {
-      const angle = Math.random() * Math.PI * 2;
-      const radius = Math.pow(Math.random(), 0.55);
-      return {
-        angle,
-        radius,
-        layer: Math.floor(Math.random() * 6),
-        vx: (Math.random() - 0.5) * 1.4,
-        vy: -0.4 - Math.random() * 1.4,
-        phase: Math.random() * Math.PI * 2,
-        glyph: glyphs[idx % glyphs.length]
-      };
+    // Управление окном Windows PowerShell
+    const psWindow = document.getElementById('psWindow');
+    document.getElementById('btnMin').addEventListener('click', () => {
+      psWindow.classList.toggle('minimized');
+    });
+    document.getElementById('btnMax').addEventListener('click', () => {
+      psWindow.classList.remove('minimized');
+    });
+    document.getElementById('btnClose').addEventListener('click', () => {
+      psWindow.classList.toggle('minimized');
     });
 
-    const start = performance.now();
-    function frame(now) {
-      const t = ((now - start) / 1000) % 15;
-      const cy = h * 0.36;
-      const cx = w * 0.5;
-      const maxR = Math.min(w, h) * 0.27;
+    // Бегущий код в окне PowerShell
+    const CODE_LINES = [
+      '<span class="cm"># Passiflora procedural bloom renderer</span>',
+      '<span class="kw">def</span> <span class="fn">draw_tendril</span>(ctx, p0, turns=<span class="num">2.4</span>):',
+      '    <span class="kw">for</span> i <span class="kw">in</span> range(<span class="num">42</span>):',
+      '        s = i / <span class="num">41.0</span> * progress',
+      '        r = s * <span class="num">0.65</span> * (<span class="num">1.0</span> - s * <span class="num">0.55</span>)',
+      '        plot(p0.x + cos(s * tau * turns) * r, p0.y - s * <span class="num">18</span>)',
+      '',
+      '<span class="kw">def</span> <span class="fn">draw_corona</span>(ctx, R, bloom, filaments=<span class="num">88</span>):',
+      '    stops = [<span class="str">"#1f0208"</span>, <span class="str">"#ffffff"</span>, <span class="str">"#e61433"</span>, <span class="str">"#ff5575"</span>]',
+      '    <span class="kw">for</span> k <span class="kw">in</span> range(filaments):',
+      '        angle = tau * k / filaments + wave(k) * <span class="num">0.03</span>',
+      '        ctx.stroke(spiral_ray(angle, R * bloom), stops)',
+      '',
+      '<span class="kw">def</span> <span class="fn">draw_pistil</span>(ctx, R, bloom):',
+      '    beads(count=<span class="num">42</span>, r=R * <span class="num">0.245</span>, color=<span class="str">"#3a0418"</span>)',
+      '    iris_spokes(count=<span class="num">34</span>, r=R * <span class="num">0.145</span>, color=<span class="str">"#120307"</span>)',
+      '    anthers(count=<span class="num">5</span>, color=<span class="str">"#d4ea6a"</span>)',
+      '    stigmas(count=<span class="num">3</span>, glow=<span class="str">"#ffe0ea"</span>)',
+      '',
+      '<span class="kw">def</span> <span class="fn">render_loop</span>(t):',
+      '    cycle = t % <span class="num">23.0</span>',
+      '    grow_vine(clamp(cycle / <span class="num">2.6</span>))',
+      '    open_hero(ease((cycle - <span class="num">3.3</span>) / <span class="num">4.1</span>))',
+      '    spawn_field(cycle, count=<span class="num">13</span>)',
+      '    macro_zoom(ease_io((cycle - <span class="num">15.5</span>) / <span class="num">6.3</span>))',
+      '    <span class="str">"[OK] 60fps AMOLED passiflora active"</span>'
+    ];
+    const codeInner = document.getElementById('codeInner');
+    codeInner.innerHTML = [...CODE_LINES, ...CODE_LINES].join('\n');
 
-      ctx.fillStyle = 'rgba(9, 5, 7, 0.28)';
-      ctx.fillRect(0, 0, w, h);
-
-      const bloom = Math.min(1, Math.max(0, (t - 0.4) / 4.2));
-      const dissolve = t > 10.6 ? Math.min(1, (t - 10.6) / 3.2) : 0;
-
-      // Мягкое свечение розы
-      const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, maxR * 1.35);
-      glow.addColorStop(0, `rgba(220, 35, 70, ${0.28 * (1 - dissolve * 0.7)})`);
-      glow.addColorStop(1, 'rgba(9, 5, 7, 0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(cx, cy, maxR * 1.35, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Лепестки (слои)
-      const layers = 6;
-      for (let l = 0; l < layers; l++) {
-        const petals = 5 + l * 2;
-        const r = maxR * (0.22 + (l / layers) * 0.78) * (0.25 + 0.75 * bloom);
-        for (let p = 0; p < petals; p++) {
-          const a = (p / petals) * Math.PI * 2 + l * 0.55 + t * 0.12;
-          const px = cx + Math.cos(a) * r * 0.48;
-          const py = cy + Math.sin(a) * r * 0.48;
-          ctx.save();
-          ctx.translate(px, py);
-          ctx.rotate(a + Math.PI / 2);
-          ctx.globalAlpha = (1 - dissolve) * (0.22 + 0.12 * (layers - l));
-          const grad = ctx.createRadialGradient(0, -r * 0.2, 2, 0, 0, r * 0.72);
-          grad.addColorStop(0, '#ff4d6d');
-          grad.addColorStop(0.6, '#9e102b');
-          grad.addColorStop(1, '#3b0512');
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, r * 0.42, r * 0.68, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-      }
-
-      // ASCII/частицы + распад
-      ctx.font = '11px monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      for (const pt of particles) {
-        const baseR = maxR * pt.radius * (0.2 + 0.8 * bloom);
-        let x = cx + Math.cos(pt.angle + t * 0.18) * baseR;
-        let y = cy + Math.sin(pt.angle + t * 0.18) * baseR * 0.92;
-        if (dissolve > 0) {
-          x += (x - cx) * dissolve * 1.15 + pt.vx * dissolve * 45;
-          y += pt.vy * dissolve * 55 + Math.sin(t * 3 + pt.phase) * 12 * dissolve;
-        }
-        const alpha = Math.max(0, (1 - dissolve * 1.1) * (0.35 + 0.55 * pt.radius));
-        ctx.fillStyle = `rgba(255, ${95 + pt.layer * 20}, ${120 + pt.layer * 15}, ${alpha})`;
-        ctx.fillText(pt.glyph, x, y);
-      }
-
-      // Прокрутка окна bloom.py
-      const scrollH = codeInner.scrollHeight / 2 || 1;
-      const offset = (t * 22) % scrollH;
-      codeInner.style.transform = `translateY(${-offset}px)`;
-
-      requestAnimationFrame(frame);
+    // Утилиты и детерминированный PRNG
+    const TAU = Math.PI * 2;
+    const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
+    const easeOutCubic = x => 1 - Math.pow(1 - clamp(x), 3);
+    const easeInOutCubic = x => {
+      const t = clamp(x);
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    };
+    function hash(n) {
+      const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+      return x - Math.floor(x);
     }
-    requestAnimationFrame(frame);
-  </script>
-</body>
-</html>
+
+    // Канвас
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    let w = 0, h = 0, dpr = 1;
+
+    // Пререндер текстуры пассифлоры для фонового поля цветов (стабильные 60 fps)
+    const SPRITE_SIZE = 280;
+    const SPRITE_R = 122;
+    const spriteCanvas = document.createElement('canvas');
+    spriteCanvas.width = SPRITE_SIZE;
+    spriteCanvas.height = SPRITE_SIZE;
+    const sctx = spriteCanvas.getContext('2d');
+
+    function drawPetal(c, len, wid, isFront) {
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.bezierCurveTo(-wid * 0.62, -len * 0.25, -wid * 0.58, -len * 0.80, 0, -len);
+      c.bezierCurveTo(wid * 0.58, -len * 0.80, wid * 0.62, -len * 0.25, 0, 0);
+      c.closePath();
+
+      const grad = c.createLinearGradient(0, 0, 0, -len);
+      if (isFront) {
+        grad.addColorStop(0.0, '#360208');
+        grad.addColorStop(0.32, '#9e0a21');
+        grad.addColorStop(0.75, '#e21938');
+        grad.addColorStop(1.0, '#ff4769');
+      } else {
+        grad.addColorStop(0.0, '#2e021b');
+        grad.addColorStop(0.35, '#7e0f4b');
+        grad.addColorStop(0.78, '#b81d6f');
+        grad.addColorStop(1.0, '#dc3d90');
+      }
+      c.fillStyle = grad;
+      c.fill();
+
+      // Мягкие прожилки
+      c.save();
+      c.strokeStyle = isFront ? 'rgba(255, 160, 175, 0.16)' : 'rgba(255, 150, 210, 0.16)';
+      c.lineWidth = Math.max(0.6, len * 0.01);
+      for (let v = -2; v <= 2; v++) {
+        c.beginPath();
+        c.moveTo(0, -len * 0.08);
+        c.quadraticCurveTo(wid * 0.19 * v, -len * 0.5, wid * 0.11 * v, -len * 0.91);
+        c.stroke();
+      }
+      c.restore();
+
+      // Тонкий световой ободок по краю
+      c.strokeStyle = isFront ? 'rgba(255, 95, 120, 0.35)' : 'rgba(235, 90, 170, 0.30)';
+      c.lineWidth = Math.max(0.7, len * 0.012);
+      c.stroke();
+    }
+
+    function drawPassionflower(c, cx, cy, R, bloom, time, tiltY = 0.90, rotOffset = 0, withGlow = true) {
+      if (bloom <= 0.001) return;
+      const b = easeOutCubic(bloom);
+      const filBloom = easeOutCubic(clamp((bloom - 0.12) / 0.88));
+      const coreBloom = easeOutCubic(clamp((bloom - 0.25) / 0.75));
+      const stamenBloom = easeOutCubic(clamp((bloom - 0.45) / 0.55));
+
+      c.save();
+      c.translate(cx, cy);
+
+      if (withGlow) {
+        const glow = c.createRadialGradient(0, 0, R * 0.12, 0, 0, R * 1.48);
+        glow.addColorStop(0, `rgba(220, 20, 58, ${0.34 * b})`);
+        glow.addColorStop(0.55, `rgba(110, 8, 36, ${0.14 * b})`);
+        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        c.fillStyle = glow;
+        c.beginPath();
+        c.arc(0, 0, R * 1.48, 0, TAU);
+        c.fill();
+      }
+
+      // Лёгкая 3D-перспектива раскрытия
+      c.rotate(rotOffset);
+      c.scale(1, tiltY);
+
+      const petalLen = R * (0.28 + 0.72 * b);
+      const petalWid = R * (0.14 + 0.30 * b);
+
+      // Задний ярус (5 пурпурно-малиновых лепестков)
+      for (let i = 0; i < 5; i++) {
+        c.save();
+        c.rotate(i * (TAU / 5) + Math.PI / 5 + (1 - b) * 0.22);
+        drawPetal(c, petalLen * 0.98, petalWid * 0.98, false);
+        c.restore();
+      }
+
+      // Передний ярус (5 алых лепестков)
+      for (let i = 0; i < 5; i++) {
+        c.save();
+        c.rotate(i * (TAU / 5) - (1 - b) * 0.18);
+        drawPetal(c, petalLen, petalWid * 1.04, true);
+        c.restore();
+      }
+
+      // Тёмная подложка под короной для контраста белых полос
+      const haloR = R * 0.54 * filBloom;
+      if (haloR > 2) {
+        const bgDisc = c.createRadialGradient(0, 0, R * 0.14 * filBloom, 0, 0, haloR);
+        bgDisc.addColorStop(0, 'rgba(20, 2, 8, 0.95)');
+        bgDisc.addColorStop(0.68, 'rgba(32, 3, 12, 0.72)');
+        bgDisc.addColorStop(1, 'rgba(32, 3, 12, 0)');
+        c.fillStyle = bgDisc;
+        c.beginPath();
+        c.arc(0, 0, haloR, 0, TAU);
+        c.fill();
+      }
+
+      // Полосатая корона (88 внешних + 44 внутренних нити)
+      if (filBloom > 0.02) {
+        const rStart = R * 0.23 * filBloom;
+        const rEndMax = R * 0.80 * filBloom;
+
+        const filGrad = c.createLinearGradient(rStart, 0, rEndMax, 0);
+        filGrad.addColorStop(0.00, '#1f0208');
+        filGrad.addColorStop(0.11, '#fff3f6');
+        filGrad.addColorStop(0.28, '#ffffff');
+        filGrad.addColorStop(0.41, '#ffd9e3');
+        filGrad.addColorStop(0.51, '#e61433');
+        filGrad.addColorStop(0.80, '#ff2a4d');
+        filGrad.addColorStop(0.95, '#ff6887');
+        filGrad.addColorStop(1.00, 'rgba(255, 110, 145, 0.25)');
+
+        const outerCount = 88;
+        c.lineCap = 'round';
+        c.strokeStyle = filGrad;
+        for (let k = 0; k < outerCount; k++) {
+          const jitter = (hash(k) - 0.5) * 0.032;
+          const lenMod = 0.90 + hash(k + 101) * 0.14;
+          const wave = Math.sin(time * 0.7 + k * 0.65) * 0.015;
+          const rEnd = rEndMax * lenMod;
+          const cpY = (hash(k + 202) - 0.5) * R * 0.06 + wave * R;
+
+          c.save();
+          c.rotate((TAU * k) / outerCount + jitter);
+          c.lineWidth = Math.max(0.9, R * 0.0175);
+          c.beginPath();
+          c.moveTo(rStart, 0);
+          c.quadraticCurveTo(rStart + (rEnd - rStart) * 0.48, cpY, rEnd, cpY * 0.35);
+          c.stroke();
+          c.restore();
+        }
+
+        // Внутренний более светлый слой для густоты
+        const innerCount = 44;
+        c.lineWidth = Math.max(0.75, R * 0.013);
+        const rInnerEnd = R * 0.58 * filBloom;
+        const innerGrad = c.createLinearGradient(rStart, 0, rInnerEnd, 0);
+        innerGrad.addColorStop(0.00, '#2a040c');
+        innerGrad.addColorStop(0.18, '#ffffff');
+        innerGrad.addColorStop(0.55, '#ffe8ee');
+        innerGrad.addColorStop(0.85, '#ff3052');
+        innerGrad.addColorStop(1.00, 'rgba(255, 70, 100, 0)');
+        c.strokeStyle = innerGrad;
+
+        for (let k = 0; k < innerCount; k++) {
+          c.save();
+          c.rotate((TAU * (k + 0.5)) / innerCount);
+          c.beginPath();
+          c.moveTo(rStart * 0.97, 0);
+          c.lineTo(rInnerEnd, 0);
+          c.stroke();
+          c.restore();
+        }
+      }
+
+      // Кольцо тёмных «бусин»
+      if (coreBloom > 0.05) {
+        const beadR = R * 0.242 * coreBloom;
+        const beads = 42;
+        for (let i = 0; i < beads; i++) {
+          const a = (TAU * i) / beads;
+          const bx = Math.cos(a) * beadR;
+          const by = Math.sin(a) * beadR;
+          c.fillStyle = '#380318';
+          c.beginPath();
+          c.ellipse(bx, by, R * 0.014, R * 0.010, a, 0, TAU);
+          c.fill();
+        }
+
+        // Кремово-золотая чашечка центра
+        const cupR = R * 0.228 * coreBloom;
+        const cupGrad = c.createRadialGradient(0, 0, cupR * 0.12, 0, 0, cupR);
+        cupGrad.addColorStop(0.0, '#6b3b24');
+        cupGrad.addColorStop(0.32, '#d69e66');
+        cupGrad.addColorStop(0.75, '#f6d5a3');
+        cupGrad.addColorStop(0.94, '#faebd2');
+        cupGrad.addColorStop(1.0, '#72312a');
+        c.fillStyle = cupGrad;
+        c.beginPath();
+        c.arc(0, 0, cupR, 0, TAU);
+        c.fill();
+
+        // Чёрные радиальные «реснички» вокруг столбика (эффект из макро-финала)
+        const spokeCount = 34;
+        const sIn = cupR * 0.22;
+        const sOut = cupR * 0.64;
+        c.fillStyle = '#120307';
+        for (let i = 0; i < spokeCount; i++) {
+          const a = (TAU * i) / spokeCount;
+          c.save();
+          c.rotate(a);
+          c.beginPath();
+          c.moveTo(sIn, -cupR * 0.018);
+          c.lineTo(sOut, -cupR * 0.008);
+          c.lineTo(sOut + cupR * 0.04, 0);
+          c.lineTo(sOut, cupR * 0.008);
+          c.lineTo(sIn, cupR * 0.018);
+          c.closePath();
+          c.fill();
+          c.restore();
+        }
+      }
+
+      // Центральный столбик (андрогинофор), тычинки и пестики
+      if (stamenBloom > 0.02) {
+        const colX = R * 0.018 * stamenBloom;
+        const colY = -R * 0.062 * stamenBloom;
+
+        // Стебелёк столбика
+        const stalkGrad = c.createLinearGradient(0, 0, colX, colY);
+        stalkGrad.addColorStop(0, '#5a201b');
+        stalkGrad.addColorStop(0.55, '#d98f76');
+        stalkGrad.addColorStop(1, '#f7cfc0');
+        c.strokeStyle = stalkGrad;
+        c.lineCap = 'round';
+        c.lineWidth = Math.max(2, R * 0.048);
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(colX, colY);
+        c.stroke();
+
+        // 5 горизонтальных тычинок с салатово-золотыми пыльниками
+        for (let i = 0; i < 5; i++) {
+          const a = (TAU * i) / 5 - 0.35;
+          const ax = colX + Math.cos(a) * R * 0.14 * stamenBloom;
+          const ay = colY + Math.sin(a) * R * 0.115 * stamenBloom;
+          c.strokeStyle = '#ff7d92';
+          c.lineWidth = Math.max(1, R * 0.016);
+          c.beginPath();
+          c.moveTo(colX, colY);
+          c.lineTo(ax, ay);
+          c.stroke();
+
+          c.save();
+          c.translate(ax, ay);
+          c.rotate(a + Math.PI / 2);
+          const aGrad = c.createLinearGradient(-R * 0.035, 0, R * 0.035, 0);
+          aGrad.addColorStop(0, '#a6c640');
+          aGrad.addColorStop(0.5, '#efff94');
+          aGrad.addColorStop(1, '#8eab32');
+          c.fillStyle = aGrad;
+          c.beginPath();
+          c.ellipse(0, 0, R * 0.038 * stamenBloom, R * 0.016 * stamenBloom, 0, 0, TAU);
+          c.fill();
+          c.restore();
+        }
+
+        // Основание завязи
+        const ovGrad = c.createRadialGradient(colX - R * 0.01, colY - R * 0.01, 1, colX, colY, R * 0.055);
+        ovGrad.addColorStop(0, '#f4ffb5');
+        ovGrad.addColorStop(0.7, '#d9a45f');
+        ovGrad.addColorStop(1, '#874c2c');
+        c.fillStyle = ovGrad;
+        c.beginPath();
+        c.arc(colX, colY, R * 0.044 * stamenBloom, 0, TAU);
+        c.fill();
+
+        // 3 высоких пестика со светящимися жемчужно-розовыми рыльцами
+        for (let i = 0; i < 3; i++) {
+          const a = (TAU * i) / 3 - Math.PI / 2 + 0.18;
+          const sx = colX + Math.cos(a) * R * 0.195 * stamenBloom;
+          const sy = colY + Math.sin(a) * R * 0.18 * stamenBloom - R * 0.06 * stamenBloom;
+
+          c.strokeStyle = '#ff4b6e';
+          c.lineWidth = Math.max(1.2, R * 0.018);
+          c.beginPath();
+          c.moveTo(colX, colY);
+          c.quadraticCurveTo(
+            colX + Math.cos(a) * R * 0.09 * stamenBloom,
+            colY + Math.sin(a) * R * 0.09 * stamenBloom - R * 0.07 * stamenBloom,
+            sx, sy
+          );
+          c.stroke();
+
+          // Ореол рыльца
+          const sgHalo = c.createRadialGradient(sx, sy, 1, sx, sy, R * 0.068 * stamenBloom);
+          sgHalo.addColorStop(0, 'rgba(255, 224, 236, 0.95)');
+          sgHalo.addColorStop(0.38, 'rgba(255, 110, 155, 0.65)');
+          sgHalo.addColorStop(1, 'rgba(255, 70, 110, 0)');
+          c.fillStyle = sgHalo;
+          c.beginPath();
+          c.arc(sx, sy, R * 0.068 * stamenBloom, 0, TAU);
+          c.fill();
+
+          // Само рыльце
+          const sg = c.createRadialGradient(sx - 1, sy - 1, 0.5, sx, sy, R * 0.029 * stamenBloom);
+          sg.addColorStop(0, '#ffffff');
+          sg.addColorStop(0.65, '#ffc2d6');
+          sg.addColorStop(1, '#e84d7e');
+          c.fillStyle = sg;
+          c.beginPath();
+          c.arc(sx, sy, R * 0.028 * stamenBloom, 0, TAU);
+          c.fill();
+        }
+      }
+
+      c.restore();
+    }
+
+    // Однократно рисуем готовый спрайт цветка для фонового поля
+    drawPassionflower(sctx, SPRITE_SIZE / 2, SPRITE_SIZE / 2, SPRITE_R, 1, 0, 0.93, 0, true);
+
+    // Рисуем растущий бутон
+    function drawBud(c, x, y, R, progress) {
+      if (progress <= 0.01) return;
+      const s = easeOutCubic(progress);
+      c.save();
+      c.translate(x, y);
+      c.rotate(0.18 * (1 - s));
+      const bw = R * 0.23 * s;
+      const bh = R * 0.42 * s;
+
+      const glow = c.createRadialGradient(0, 0, 2, 0, 0, bh * 1.45);
+      glow.addColorStop(0, `rgba(255, 45, 85, ${0.32 * s})`);
+      glow.addColorStop(1, 

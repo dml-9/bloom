@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>для тебя:</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #090507; color: #f3e8ee;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    #app { position: relative; width: 100%; height: 100%; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .header {
+      position: fixed; top: 18px; left: 0; right: 0;
+      text-align: center; font-size: 20px; letter-spacing: 0.5px;
+      color: rgba(255, 240, 245, 0.92);
+      text-shadow: 0 0 18px rgba(255, 60, 95, 0.45);
+      pointer-events: none; z-index: 2;
+    }
+    .code-window {
+      position: fixed; left: 12px; right: 12px; bottom: 12px;
+      height: 31%; border-radius: 14px;
+      background: rgba(16, 13, 18, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(10px);
+      overflow: hidden; z-index: 3;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+    }
+    .code-bar {
+      display: flex; align-items: center; gap: 7px;
+      padding: 9px 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 12px; color: rgba(255, 255, 255, 0.65);
+    }
+    .dot { width: 10px; height: 10px; border-radius: 50%; }
+    .dot.r { background: #ff5f56; }
+    .dot.y { background: #ffbd2e; }
+    .dot.g { background: #27c93f; }
+    .code-scroll {
+      height: calc(100% - 31px); overflow: hidden;
+      padding: 10px 14px; font-size: 11.5px; line-height: 1.5;
+      color: rgba(245, 225, 232, 0.82);
+    }
+    .code-inner { will-change: transform; white-space: pre; }
+    .kw { color: #ff7b9c; }
+    .fn { color: #ffd166; }
+    .str { color: #a8e6cf; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="header">для тебя:</div>
+    <canvas id="c"></canvas>
+    <div class="code-window">
+      <div class="code-bar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <span style="margin-left:6px;">bloom.py — main()</span>
+      </div>
+      <div class="code-scroll">
+        <div class="code-inner" id="codeInner"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const CODE_LINES = [
+      '<span class="kw">def</span> <span class="fn">petal</span>(layer, i, u, v, bloom):',
+      '    k, length = LAYERS[layer]',
+      '    phi = 2 * math.pi * i / k + layer * 0.07',
+      '    tilt = mix(0.06, 0.30 + layer * 0.21, ease(bloom))',
+      '    a = tilt + curl(layer, bloom) * u * u',
+      '    width = length * math.sin(math.pi * u) ** 0.75',
+      '    <span class="kw">return</span> rotate(phi, along(u * length, a), v * width)',
+      '',
+      '<span class="kw">def</span> <span class="fn">shade</span>(normal, light=(-0.45, -0.70, 0.55)):',
+      '    diffuse = max(0.0, dot(normal, light))',
+      '    rim = (1 - abs(normal.y)) ** 2 * 0.35',
+      '    <span class="kw">return</span> 0.10 + 0.78 * diffuse + rim',
+      '',
+      '<span class="kw">def</span> <span class="fn">render</span>(screen, t):',
+      '    bloom = ease((t - 0.7) / 4.3)',
+      '    zbuf = [math.inf] * screen.cols',
+      '    <span class="kw">for</span> layer, (k, _) <span class="kw">in</span> enumerate(LAYERS):',
+      '        <span class="kw">for</span> i <span class="kw">in</span> range(k):',
+      '            <span class="kw">for</span> u, v <span class="kw">in</span> grid(16, 13):',
+      '                p, n = petal(layer, i, u, v, bloom)',
+      '                screen.put(x, y, ch, rose_red(n))',
+      '',
+      '<span class="kw">def</span> <span class="fn">dissolve</span>(screen, t):',
+      '    <span class="kw">for</span> p <span class="kw">in</span> screen.particles():',
+      '        p.vx += 60 * dt',
+      '        p.y += math.sin(t * 3 + p.phase) * 18 * dt',
+      '        p.fade(1.7)',
+      '',
+      '<span class="kw">def</span> <span class="fn">main</span>():',
+      '    screen = Screen(title=<span class="str">"для тебя:"</span>)',
+      '    <span class="kw">while</span> screen.open:',
+      '        t = screen.time % 15',
+      '        render(screen, t) <span class="kw">if</span> t &lt; 10.6 <span class="kw">else</span> dissolve(screen, t)',
+      '        screen.flip(fps=60)'
+    ];
+    const codeInner = document.getElementById('codeInner');
+    const fullCode = [...CODE_LINES, ...CODE_LINES].join('\n');
+    codeInner.innerHTML = fullCode;
+
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    let w, h, dpr;
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = canvas.clientWidth;
+      h = canvas.clientHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const glyphs = ['.', ':', '+', '*', '#', '%', '@', 'o'];
+    const particles = Array.from({ length: 420 }, (_, idx) => {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = Math.pow(Math.random(), 0.55);
+      return {
+        angle,
+        radius,
+        layer: Math.floor(Math.random() * 6),
+        vx: (Math.random() - 0.5) * 1.4,
+        vy: -0.4 - Math.random() * 1.4,
+        phase: Math.random() * Math.PI * 2,
+        glyph: glyphs[idx % glyphs.length]
+      };
+    });
+
+    const start = performance.now();
+    function frame(now) {
+      const t = ((now - start) / 1000) % 15;
+      const cy = h * 0.36;
+      const cx = w * 0.5;
+      const maxR = Math.min(w, h) * 0.27;
+
+      ctx.fillStyle = 'rgba(9, 5, 7, 0.28)';
+      ctx.fillRect(0, 0, w, h);
+
+      const bloom = Math.min(1, Math.max(0, (t - 0.4) / 4.2));
+      const dissolve = t > 10.6 ? Math.min(1, (t - 10.6) / 3.2) : 0;
+
+      // Мягкое свечение розы
+      const glow = ctx.createRadialGradient(cx, cy, 8, cx, cy, maxR * 1.35);
+      glow.addColorStop(0, `rgba(220, 35, 70, ${0.28 * (1 - dissolve * 0.7)})`);
+      glow.addColorStop(1, 'rgba(9, 5, 7, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, maxR * 1.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Лепестки (слои)
+      const layers = 6;
+      for (let l = 0; l < layers; l++) {
+        const petals = 5 + l * 2;
+        const r = maxR * (0.22 + (l / layers) * 0.78) * (0.25 + 0.75 * bloom);
+        for (let p = 0; p < petals; p++) {
+          const a = (p / petals) * Math.PI * 2 + l * 0.55 + t * 0.12;
+          const px = cx + Math.cos(a) * r * 0.48;
+          const py = cy + Math.sin(a) * r * 0.48;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(a + Math.PI / 2);
+          ctx.globalAlpha = (1 - dissolve) * (0.22 + 0.12 * (layers - l));
+          const grad = ctx.createRadialGradient(0, -r * 0.2, 2, 0, 0, r * 0.72);
+          grad.addColorStop(0, '#ff4d6d');
+          grad.addColorStop(0.6, '#9e102b');
+          grad.addColorStop(1, '#3b0512');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, r * 0.42, r * 0.68, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      // ASCII/частицы + распад
+      ctx.font = '11px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const pt of particles) {
+        const baseR = maxR * pt.radius * (0.2 + 0.8 * bloom);
+        let x = cx + Math.cos(pt.angle + t * 0.18) * baseR;
+        let y = cy + Math.sin(pt.angle + t * 0.18) * baseR * 0.92;
+        if (dissolve > 0) {
+          x += (x - cx) * dissolve * 1.15 + pt.vx * dissolve * 45;
+          y += pt.vy * dissolve * 55 + Math.sin(t * 3 + pt.phase) * 12 * dissolve;
+        }
+        const alpha = Math.max(0, (1 - dissolve * 1.1) * (0.35 + 0.55 * pt.radius));
+        ctx.fillStyle = `rgba(255, ${95 + pt.layer * 20}, ${120 + pt.layer * 15}, ${alpha})`;
+        ctx.fillText(pt.glyph, x, y);
+      }
+
+      // Прокрутка окна bloom.py
+      const scrollH = codeInner.scrollHeight / 2 || 1;
+      const offset = (t * 22) % scrollH;
+      codeInner.style.transform = `translateY(${-offset}px)`;
+
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

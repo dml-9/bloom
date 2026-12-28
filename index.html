@@ -41,7 +41,7 @@
       background: #000000;
     }
 
-    /* Windows CMD bottom console (unchanged) */
+    /* Windows CMD bottom console */
     #cmd-win {
       position: fixed;
       left: 50%;
@@ -245,6 +245,8 @@
 
       /* ---------------- Timing ---------------- */
       var CYCLE = 25.0;
+      var T_TAKEOFF = 2.00;
+      var T_LAND = 15.80;
       var T_BOTANIC_END = 18.60;
       var T_FINALE_START = 18.25;
       var T_MSG_START = 18.55;
@@ -283,7 +285,6 @@
         cmdReopen.classList.remove("visible");
       });
 
-      /* Precompute CMD scrolling typewriter stream */
       var cmdFullText = CMD_SCRIPT.join("\n");
       var lastCmdLen = -1;
       var lastCmdLoop = -1;
@@ -305,6 +306,12 @@
       var canvas = document.getElementById("scene");
       var ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
       var W = 1, H = 1, DPR = 1, CX = 0, CY = 0, FOCAL = 400;
+
+      /* Restored finale layout metrics */
+      var finaleFontSize = 34;
+      var finaleTextY = 329;
+      var heartCY = 420;
+      var heartPts = [];
 
       function resize() {
         DPR = Math.min(window.devicePixelRatio || 1, 2);
@@ -345,28 +352,43 @@
       /* ---------------- GPU Bitmap ASCII Glyph Atlas ---------------- */
       var GLYPHS = [".", ":", ";", "-", "~", "=", "+", "*", "0", "1", "v", "x", "s", "w", "m", "@"];
       var PALETTE = [
-        "#3a061b", //  0 deepest dark pink
-        "#680b32", //  1 deep dark pink
-        "#97194d", //  2 dark berry pink
-        "#c42d6c", //  3 rich rose pink
-        "#ea5292", //  4 vibrant pink
-        "#ff82b8", //  5 light pink
-        "#ffbad8", //  6 pale light pink
-        "#ffe8f2", //  7 blush white-pink
-        "#6f738a", //  8 silver-lavender shadow
-        "#aeb4cb", //  9 silver mid
-        "#e0e4f2", // 10 icy silver-white
-        "#ffffff", // 11 pure white highlight
-        "#2a614a", // 12 stem dark green
-        "#54a680", // 13 stem soft mint green
-        "#b88424", // 14 butterfly / stamen deep gold
-        "#ffd46b", // 15 butterfly / anther bright gold
-        "#ff9368", // 16 butterfly coral-peach eyespot
-        "#2fb3a3", // 17 butterfly emerald-teal
-        "#8af5e5", // 18 butterfly bright cyan-mint
-        "#1b3a4b", // 19 water ripple deep blue-teal
-        "#4d89a3", // 20 water ripple shimmer
-        "#454b58"  // 21 dim cool dust / dark moon rim
+        // Fuchsia / magenta-pink (rows 0..4) — NO dark burgundy!
+        "#c9127a", //  0 vivid fuchsia-magenta throat
+        "#eb1f92", //  1 electric fuchsia
+        "#ff3ba8", //  2 bright fuchsia pink
+        "#ff6ec2", //  3 glowing fuchsia-pink
+        "#fface0", //  4 soft fuchsia highlight
+        // Classic bright pink (rows 5..8)
+        "#e04388", //  5 warm rose-pink shadow
+        "#ff66a8", //  6 vibrant classic pink
+        "#ff94c4", //  7 bright soft pink
+        "#ffc8e2", //  8 pale blush pink
+        // Light pastel / baby pink (rows 9..12)
+        "#f078b4", //  9 soft pastel rose
+        "#ff9fd0", // 10 baby light pink
+        "#ffc7e6", // 11 airy pastel pink
+        "#ffe8f5", // 12 frosted white-pink tip
+        // Coral-rose pink (rows 13..16)
+        "#e84882", // 13 bright coral-rose shadow
+        "#ff739e", // 14 coral-pink
+        "#ffa3c0", // 15 soft coral-blush pink
+        "#ffd9e6", // 16 luminous blush coral-pink
+        // Pure highlight & botanical greens (rows 17..19)
+        "#ffffff", // 17 pure white highlight
+        "#38996c", // 18 fresh stem/leaf green
+        "#66d9a0", // 19 mint green highlight
+        // All-blue butterfly (rows 20..25) — sky blue / azure / ice blue ONLY!
+        "#0f6fe6", // 20 deep azure blue (veins / eyespot ring)
+        "#2fa4ff", // 21 vivid sky blue
+        "#5cc2ff", // 22 bright sky blue (outer wing)
+        "#8ad9ff", // 23 light sky blue (mid wing)
+        "#b8ebff", // 24 pale ice blue (inner wing & bright rim)
+        "#ebf8ff", // 25 crisp ice-white blue (rim sparkles / eyespot core / antennae)
+        // Water & ambient stars/moon (rows 26..29)
+        "#1e4a66", // 26 deep blue water
+        "#5da6c9", // 27 bright water ripple
+        "#8fa4bd", // 28 soft moon shadow
+        "#d9ecff"  // 29 cool starlight / pale blue-white moon
       ];
       var CELL_W = 20, CELL_H = 22;
       var atlas = document.createElement("canvas");
@@ -380,13 +402,13 @@
         actx.textAlign = "center";
         actx.textBaseline = "middle";
         for (var r = 0; r < PALETTE.length; r++) {
-          var isPetalOpaque = (r <= 10);
+          var isPetalOpaque = (r <= 16);
           var cy = r * CELL_H + CELL_H * 0.52;
           for (var c = 0; c < GLYPHS.length; c++) {
             var cx = c * CELL_W + CELL_W * 0.5;
             if (isPetalOpaque && c >= 4) {
-              var g = actx.createRadialGradient(cx, cy, 1, cx, cy, CELL_W * 0.58);
-              g.addColorStop(0, "rgba(0,0,0,0.72)");
+              var g = actx.createRadialGradient(cx, cy, 1, cx, cy, CELL_W * 0.54);
+              g.addColorStop(0, "rgba(0,0,0,0.68)");
               g.addColorStop(1, "rgba(0,0,0,0)");
               actx.fillStyle = g;
               actx.fillRect(c * CELL_W, r * CELL_H, CELL_W, CELL_H);
@@ -398,7 +420,7 @@
       }
       buildAtlas();
 
-      /* Pre-rendered soft additive glow sprites */
+      /* Soft additive glow sprites */
       function makeGlowSprite(inner, mid) {
         var s = document.createElement("canvas");
         s.width = 128; s.height = 128;
@@ -411,13 +433,13 @@
         gctx.fillRect(0, 0, 128, 128);
         return s;
       }
-      var GLOW_PINK  = makeGlowSprite("rgba(255,130,188,0.42)", "rgba(210,48,118,0.14)");
-      var GLOW_WHITE = makeGlowSprite("rgba(235,240,255,0.34)", "rgba(180,195,235,0.10)");
-      var GLOW_GOLD  = makeGlowSprite("rgba(255,216,120,0.46)", "rgba(215,148,48,0.14)");
-      var GLOW_CYAN  = makeGlowSprite("rgba(120,245,228,0.34)", "rgba(42,155,150,0.10)");
+      var GLOW_FUCHSIA = makeGlowSprite("rgba(255,90,190,0.44)",  "rgba(235,35,146,0.14)");
+      var GLOW_PINK    = makeGlowSprite("rgba(255,155,205,0.40)", "rgba(255,102,168,0.13)");
+      var GLOW_WHITE   = makeGlowSprite("rgba(235,244,255,0.34)", "rgba(180,205,245,0.10)");
+      var GLOW_BLUE    = makeGlowSprite("rgba(105,205,255,0.48)", "rgba(40,145,255,0.16)");
 
       /* ---------------- Zero-GC 3D ASCII Point Pool + Counting Sort ---------------- */
-      var MAX_PTS = 5600;
+      var MAX_PTS = 14000;
       var pCount = 0;
       var pX = new Float32Array(MAX_PTS);
       var pY = new Float32Array(MAX_PTS);
@@ -441,7 +463,7 @@
       }
 
       function pushPoint(sx, sy, zCam, size, alpha, glyph, color) {
-        if (pCount >= MAX_PTS || alpha <= 0.025 || size < 1.8) return;
+        if (pCount >= MAX_PTS || alpha <= 0.025 || size < 1.6) return;
         if (sx < -size || sx > W + size || sy < -size || sy > H + size) return;
         var i = pCount++;
         pX[i] = sx;
@@ -477,7 +499,7 @@
         for (var k = 0; k < n; k++) {
           var idx = sortedIdx[k];
           var a = pA[idx];
-          if (Math.abs(a - lastAlpha) > 0.03) {
+          if (Math.abs(a - lastAlpha) > 0.035) {
             ctx.globalAlpha = a;
             lastAlpha = a;
           }
@@ -559,12 +581,12 @@
         out[2] = 0.5 * (2 * p1[2] + (-p0[2] + p2[2]) * u + (2 * p0[2] - 5 * p1[2] + 4 * p2[2] - p3[2]) * u2 + (-p0[2] + 3 * p1[2] - 3 * p2[2] + p3[2]) * u3);
       }
 
-      /* ---------------- Build 3D Curved ASCII Lily Meshes ---------------- */
+      /* ---------------- Build High-Detail 3D Curved ASCII Lily Meshes ---------------- */
       function buildLilyMesh(nuOut, nvOut, nuIn, nvIn, stemPts, detailed) {
         var pts = [];
         var layers = [
-          { count: 3, off: 0, len: 1.08, maxW: 0.45, tilt: 0.25, arch: 0.36, nu: nuOut, nv: nvOut, inner: 0 },
-          { count: 3, off: Math.PI / 3, len: 0.98, maxW: 0.41, tilt: 0.43, arch: 0.31, nu: nuIn, nv: nvIn, inner: 1 }
+          { count: 3, off: 0,           len: 1.10, maxW: 0.48, tilt: 0.25, arch: 0.36, nu: nuOut, nv: nvOut, inner: 0 },
+          { count: 3, off: Math.PI / 3, len: 1.00, maxW: 0.43, tilt: 0.43, arch: 0.31, nu: nuIn,  nv: nvIn,  inner: 1 }
         ];
         for (var li = 0; li < layers.length; li++) {
           var lay = layers[li];
@@ -572,19 +594,20 @@
             var ang = lay.off + p * (Math.PI * 2 / lay.count);
             var ca = Math.cos(ang), sa = Math.sin(ang);
             for (var iu = 0; iu < lay.nu; iu++) {
-              var u = (iu + 0.32) / lay.nu;
-              var wEnv = Math.sin(Math.pow(u, 0.72) * Math.PI) * (1 - 0.12 * u * u);
-              var rn = Math.max(1, Math.round(lay.nv * Math.max(0.28, wEnv)));
+              var u = (iu + 0.28) / lay.nu;
+              var wEnv = Math.sin(Math.pow(u, 0.68) * Math.PI) * (1 - 0.10 * u * u);
+              var rn = Math.max(1, Math.round(lay.nv * Math.max(0.24, wEnv)));
               for (var iv = 0; iv < rn; iv++) {
                 var v = rn === 1 ? 0 : (iv / (rn - 1)) * 2 - 1;
-                var r = 0.06 + u * lay.len;
+                var r = 0.055 + u * lay.len;
                 var lat = v * wEnv * lay.maxW * 0.5;
-                var z = Math.sin(u * Math.PI * 0.65) * lay.tilt
+                var ruffle = Math.sin(u * 14.0 + p * 1.1) * v * v * 0.024 * (1 - 0.3 * (1 - u));
+                var z = Math.sin(u * Math.PI * 0.64) * lay.tilt
                   - u * u * u * lay.arch
-                  + Math.abs(v) * 0.055 * (1 - 0.38 * u)
-                  + Math.sin(u * 8.5) * v * v * 0.018;
-                var dzdu = Math.cos(u * Math.PI * 0.65) * Math.PI * 0.65 * lay.tilt - 3 * u * u * lay.arch;
-                var dzdv = (v >= 0 ? 1 : -1) * 0.10 * (1 - 0.35 * u);
+                  + Math.abs(v) * 0.062 * (1 - 0.35 * u)
+                  + ruffle;
+                var dzdu = Math.cos(u * Math.PI * 0.64) * Math.PI * 0.64 * lay.tilt - 3 * u * u * lay.arch;
+                var dzdv = (v >= 0 ? 1 : -1) * 0.11 * (1 - 0.35 * u);
                 var nr = -dzdu, nlat = -dzdv, nz = 1;
                 var nl = Math.hypot(nr, nlat, nz) || 1;
                 nr /= nl; nlat /= nl; nz /= nl;
@@ -606,72 +629,108 @@
             }
           }
         }
-        // 6 graceful stamens + glowing anthers
+        // 6 curving stamens with delicate T-shaped glowing anthers
         for (var s = 0; s < 6; s++) {
-          var sang = s * (Math.PI / 3) + 0.25;
+          var sang = s * (Math.PI / 3) + 0.26;
           var cs = Math.cos(sang), ss = Math.sin(sang);
-          var steps = detailed ? 5 : 3;
+          var steps = detailed ? 8 : 5;
           for (var k = 1; k <= steps; k++) {
             var su = k / steps;
-            var sr = 0.05 + su * 0.45;
-            var sz = 0.04 + su * 0.42 - su * su * 0.08;
+            var sr = 0.045 + su * 0.44;
+            var sz = 0.035 + su * 0.44 - su * su * 0.09;
             pts.push({ x: sr * cs, y: sr * ss, z: sz, nx: 0, ny: 0, nz: 1, u: su, av: 0, kind: 1 });
           }
-          var ax = 0.50 * cs, ay = 0.50 * ss, az = 0.38;
-          pts.push({ x: ax, y: ay, z: az, nx: 0, ny: 0, nz: 1, u: 1, av: 0, kind: 2 });
-          if (detailed) {
-            pts.push({ x: ax + 0.042 * (-ss), y: ay + 0.042 * cs, z: az + 0.02, nx: 0, ny: 0, nz: 1, u: 1, av: 0, kind: 2 });
-            pts.push({ x: ax - 0.042 * (-ss), y: ay - 0.042 * cs, z: az - 0.01, nx: 0, ny: 0, nz: 1, u: 1, av: 0, kind: 2 });
+          var ax = 0.49 * cs, ay = 0.49 * ss, az = 0.39;
+          var aOffs = detailed ? [-0.065, -0.032, 0, 0.032, 0.065] : [-0.045, 0, 0.045];
+          for (var ao = 0; ao < aOffs.length; ao++) {
+            var off = aOffs[ao];
+            pts.push({ x: ax - ss * off, y: ay + cs * off, z: az + (off === 0 ? 0.015 : -0.005), nx: 0, ny: 0, nz: 1, u: 1, av: 0, kind: 2 });
           }
         }
-        // Central pistil
-        for (var pk = 1; pk <= 4; pk++) {
-          var pu = pk / 4;
-          pts.push({ x: 0, y: 0, z: pu * 0.48, nx: 0, ny: 0, nz: 1, u: pu, av: 0, kind: 1 });
+        // Central pistil + stigma crown
+        var pSteps = detailed ? 7 : 4;
+        for (var pk = 1; pk <= pSteps; pk++) {
+          var pu = pk / pSteps;
+          pts.push({ x: 0, y: 0, z: pu * 0.52, nx: 0, ny: 0, nz: 1, u: pu, av: 0, kind: 1 });
         }
-        pts.push({ x: 0, y: 0, z: 0.52, nx: 0, ny: 0, nz: 1, u: 1, av: 0, kind: 2 });
-
-        // Curved botanical stem downward
+        pts.push({ x: 0, y: 0, z: 0.56, nx: 0, ny: 0, nz: 1, u: 1, av: 0, kind: 2 });
+        if (detailed) {
+          for (var sg = 0; sg < 3; sg++) {
+            var sga = sg * (Math.PI * 2 / 3);
+            pts.push({ x: Math.cos(sga) * 0.035, y: Math.sin(sga) * 0.035, z: 0.565, nx: 0, ny: 0, nz: 1, u: 1, av: 0, kind: 2 });
+          }
+        }
+        // Sculpted curved stem
         for (var st = 1; st <= stemPts; st++) {
           var stu = st / stemPts;
-          var stx = Math.sin(stu * 2.2) * 0.08;
-          var sty = -0.10 - stu * 2.15;
-          var stz = -0.06 - stu * 0.30;
+          var stx = Math.sin(stu * 2.15) * 0.09;
+          var sty = -0.09 - stu * 2.25;
+          var stz = -0.06 - stu * 0.34;
           pts.push({ x: stx, y: sty, z: stz, nx: 0, ny: 0, nz: 1, u: stu, av: 0, kind: 3 });
-          if (detailed && st % 2 === 0) {
-            pts.push({ x: stx + 0.036, y: sty, z: stz, nx: 0, ny: 0, nz: 1, u: stu, av: 0, kind: 3 });
+          if (detailed) {
+            pts.push({ x: stx + 0.032, y: sty, z: stz, nx: 0, ny: 0, nz: 1, u: stu, av: 0, kind: 3 });
+            pts.push({ x: stx - 0.024, y: sty, z: stz + 0.01, nx: 0, ny: 0, nz: 1, u: stu, av: 0, kind: 3 });
+          } else if (st % 2 === 0) {
+            pts.push({ x: stx + 0.028, y: sty, z: stz, nx: 0, ny: 0, nz: 1, u: stu, av: 0, kind: 3 });
+          }
+        }
+        // Two slender lily leaves along the stem
+        var leaves = [
+          { u0: 0.42, side: -1, len: 0.92, maxW: 0.19, ang: 0.58 },
+          { u0: 0.62, side:  1, len: 0.78, maxW: 0.16, ang: 0.52 }
+        ];
+        var luN = detailed ? 10 : 6;
+        for (var lfi = 0; lfi < leaves.length; lfi++) {
+          var lf = leaves[lfi];
+          var ox = Math.sin(lf.u0 * 2.15) * 0.09;
+          var oy = -0.09 - lf.u0 * 2.25;
+          var oz = -0.06 - lf.u0 * 0.34;
+          for (var il = 1; il <= luN; il++) {
+            var lu = il / luN;
+            var lw = Math.sin(lu * Math.PI) * lf.maxW;
+            var dx = lf.side * lu * lf.len * Math.cos(lf.ang);
+            var dy = lu * lf.len * Math.sin(lf.ang) - lu * lu * 0.34;
+            var dz = lu * 0.12;
+            if (detailed && lu > 0.15 && lu < 0.9) {
+              for (var iv2 = -1; iv2 <= 1; iv2++) {
+                pts.push({ x: ox + dx, y: oy + dy + iv2 * lw * 0.45, z: oz + dz + Math.abs(iv2) * 0.02, nx: 0, ny: 0, nz: 1, u: lu, av: Math.abs(iv2), kind: 4 });
+              }
+            } else {
+              pts.push({ x: ox + dx, y: oy + dy, z: oz + dz, nx: 0, ny: 0, nz: 1, u: lu, av: 0, kind: 4 });
+            }
           }
         }
         return pts;
       }
 
-      var LILY_HERO  = buildLilyMesh(12, 8, 10, 7, 18, true);
-      var LILY_FIELD = buildLilyMesh(8, 5, 7, 4, 10, false);
+      var LILY_HERO  = buildLilyMesh(20, 13, 18, 12, 26, true);
+      var LILY_FIELD = buildLilyMesh(14, 9,  12, 8,  14, false);
 
+      /* All vibrant light / fuchsia / coral / bubblegum pink palettes (NO dark pink!) */
       var LILY_PALETTES = {
-        hero_pink:  [0, 1, 2, 3, 4, 5, 6, 7],
-        dark_pink:  [0, 0, 1, 2, 2, 3, 4, 5],
-        pink:       [1, 2, 3, 3, 4, 5, 6, 7],
-        light_pink: [2, 3, 4, 5, 5, 6, 7, 11],
-        white_pink: [8, 8, 9, 9, 10, 10, 7, 11]
+        fuchsia:    [0,  1,  2,  2,  3,  3,  4,  17],
+        pink:       [5,  6,  6,  7,  7,  8,  8,  17],
+        light_pink: [9,  10, 10, 11, 11, 12, 12, 17],
+        coral_pink: [13, 14, 14, 15, 15, 16, 16, 17],
+        bubblegum:  [1,  2,  6,  7,  10, 11, 12, 17]
       };
 
       var LILY_LIST = [
-        { x:  0.00, y:  0.00, z:   0.0, s: 1.44, pal: "hero_pink",  yaw:  0.00, pitch: 0.08, roll:  0.04, hero: true,  tBorn: 0.0 },
-        { x: -1.95, y:  0.88, z:  -4.8, s: 1.24, pal: "dark_pink",  yaw:  0.42, pitch: 0.14, roll: -0.18, hero: false },
-        { x:  1.78, y: -0.36, z:  -6.8, s: 1.32, pal: "light_pink", yaw: -0.36, pitch: 0.12, roll:  0.14, hero: false },
-        { x: -1.52, y: -0.92, z: -10.0, s: 1.16, pal: "pink",       yaw:  0.30, pitch: 0.16, roll: -0.12, hero: false },
-        { x:  1.92, y:  0.66, z: -11.6, s: 1.36, pal: "white_pink", yaw: -0.44, pitch: 0.10, roll:  0.20, hero: false },
-        { x: -1.72, y:  0.86, z: -14.3, s: 1.28, pal: "dark_pink",  yaw:  0.34, pitch: 0.08, roll: -0.15, hero: false },
-        { x:  1.52, y:  0.08, z: -16.8, s: 1.22, pal: "light_pink", yaw: -0.28, pitch: 0.14, roll:  0.12, hero: false },
-        { x: -2.65, y:  0.62, z: -29.8, s: 1.58, pal: "dark_pink",  yaw:  0.28, pitch: 0.06, roll: -0.08, hero: false },
-        { x:  2.55, y:  0.32, z: -32.2, s: 1.48, pal: "pink",       yaw: -0.30, pitch: 0.08, roll:  0.12, hero: false },
-        { x: -1.92, y:  0.48, z: -35.8, s: 1.30, pal: "light_pink", yaw:  0.34, pitch: 0.10, roll: -0.14, hero: false },
-        { x:  1.92, y: -0.52, z: -36.8, s: 1.24, pal: "white_pink", yaw: -0.32, pitch: 0.12, roll:  0.14, hero: false },
-        { x:  0.00, y:  0.00, z: -40.0, s: 1.46, pal: "hero_pink",  yaw:  0.00, pitch: 0.08, roll: -0.04, hero: true,  tEnd: true }
+        { x:  0.00, y:  0.00, z:   0.0, s: 1.44, pal: "fuchsia",    yaw:  0.00, pitch: 0.08, roll:  0.04, hero: true,  tBorn: 0.0 },
+        { x: -2.35, y:  0.90, z:  -5.2, s: 1.24, pal: "pink",       yaw:  0.42, pitch: 0.14, roll: -0.18, hero: false },
+        { x:  2.25, y: -0.35, z:  -7.2, s: 1.30, pal: "light_pink", yaw: -0.36, pitch: 0.12, roll:  0.14, hero: false },
+        { x: -2.05, y: -0.95, z: -10.4, s: 1.18, pal: "bubblegum",  yaw:  0.30, pitch: 0.16, roll: -0.12, hero: false },
+        { x:  2.60, y:  0.72, z: -12.2, s: 1.36, pal: "coral_pink", yaw: -0.44, pitch: 0.10, roll:  0.20, hero: false },
+        { x: -2.15, y:  0.88, z: -15.0, s: 1.28, pal: "fuchsia",    yaw:  0.34, pitch: 0.08, roll: -0.15, hero: false },
+        { x:  2.10, y:  0.10, z: -17.6, s: 1.24, pal: "light_pink", yaw: -0.28, pitch: 0.14, roll:  0.12, hero: false },
+        { x: -2.90, y:  0.62, z: -29.8, s: 1.56, pal: "pink",       yaw:  0.28, pitch: 0.06, roll: -0.08, hero: false },
+        { x:  2.80, y:  0.34, z: -32.2, s: 1.46, pal: "fuchsia",    yaw: -0.30, pitch: 0.08, roll:  0.12, hero: false },
+        { x: -3.45, y:  0.95, z: -34.8, s: 1.28, pal: "coral_pink", yaw:  0.34, pitch: 0.10, roll: -0.14, hero: false },
+        { x:  2.35, y: -0.52, z: -36.8, s: 1.26, pal: "light_pink", yaw: -0.32, pitch: 0.12, roll:  0.14, hero: false },
+        { x:  0.00, y:  0.00, z: -40.0, s: 1.46, pal: "fuchsia",    yaw:  0.00, pitch: 0.08, roll: -0.04, hero: true,  tEnd: true }
       ];
 
-      /* ---------------- Build Single Ornate 3D Swallowtail Butterfly Mesh ---------------- */
+      /* ---------------- Build Higher-Detail ALL-BLUE 3D Swallowtail Butterfly Mesh ---------------- */
       function swallowtailR(ang) {
         if (ang > 1.25 || ang < -1.42) return 0;
         var fw = 0, hw = 0;
@@ -693,25 +752,28 @@
 
       var BF_RIGHT = [], BF_LEFT = [], BF_BODY = [];
       (function buildButterfly() {
-        var angSteps = 44;
+        var angSteps = 56;
         for (var ia = 0; ia < angSteps; ia++) {
           var ang = -1.40 + (ia / (angSteps - 1)) * 2.62;
           var rmax = swallowtailR(ang);
           if (!rmax) continue;
-          var radN = Math.max(2, Math.round(rmax * 6.2));
+          var radN = Math.max(3, Math.round(rmax * 7.6));
           for (var ir = 1; ir <= radN; ir++) {
             var rf = ir / radN;
             var rr = rmax * rf;
             var isRim = (ir === radN);
-            var isEye = (ang < -0.35 && ang > -0.95 && rf > 0.42 && rf < 0.68 && Math.abs(ang + 0.62) < 0.14);
-            var isVein = (ia % 5 === 0 || (rf > 0.74 && rf < 0.86 && ia % 2 === 0));
+            var eyeDist = Math.hypot((ang + 0.62) / 0.14, (rf - 0.56) / 0.14);
+            var isEyeCore = (eyeDist < 0.52);
+            var isEyeRing = (eyeDist >= 0.52 && eyeDist < 1.0);
+            var isVein = (ia % 6 === 0 || (rf > 0.76 && rf < 0.88 && ia % 2 === 0));
             var cIdx, gIdx;
-            if (isRim) { cIdx = 15; gIdx = 7; }
-            else if (isEye) { cIdx = 16; gIdx = 15; }
-            else if (isVein) { cIdx = 14; gIdx = 6; }
-            else if (rf < 0.46) { cIdx = 18; gIdx = 11; }
-            else if (rf < 0.76) { cIdx = 17; gIdx = 10; }
-            else { cIdx = 15; gIdx = 5; }
+            if (isRim) { cIdx = 25; gIdx = 7; }
+            else if (isEyeCore) { cIdx = 25; gIdx = 15; }
+            else if (isEyeRing) { cIdx = 20; gIdx = 13; }
+            else if (isVein) { cIdx = 20; gIdx = 6; }
+            else if (rf < 0.44) { cIdx = 24; gIdx = 11; }
+            else if (rf < 0.74) { cIdx = 23; gIdx = 10; }
+            else { cIdx = 22; gIdx = 5; }
             var wy = Math.sin(ang) * rr;
             var wz = 0.035 * Math.sin(rf * Math.PI) - (isRim ? 0.04 * rmax * rmax : 0);
             var wxR = Math.cos(ang) * rr;
@@ -719,33 +781,37 @@
             BF_LEFT.push ({ x: -wxR, y: wy, z: wz, c: cIdx, g: gIdx, rim: isRim });
           }
         }
-        for (var bk = 0; bk < 12; bk++) {
-          var bu = bk / 11;
-          BF_BODY.push({ x: 0, y: 0.36 - bu * 0.90, z: 0.03, c: bk < 3 ? 11 : 15, g: bk % 2 === 0 ? 15 : 13 });
+        for (var bk = 0; bk < 14; bk++) {
+          var bu = bk / 13;
+          BF_BODY.push({ x: 0, y: 0.36 - bu * 0.90, z: 0.03, c: bk < 3 ? 25 : 21, g: bk % 2 === 0 ? 15 : 13 });
         }
         for (var sd = -1; sd <= 1; sd += 2) {
-          for (var ak = 1; ak <= 5; ak++) {
-            var au = ak / 5;
-            BF_BODY.push({ x: sd * (0.04 + au * 0.24), y: 0.40 + au * 0.34, z: 0.05 + au * 0.14, c: ak === 5 ? 11 : 15, g: ak === 5 ? 7 : 0 });
+          for (var ak = 1; ak <= 6; ak++) {
+            var au = ak / 6;
+            BF_BODY.push({ x: sd * (0.04 + au * 0.24), y: 0.40 + au * 0.34, z: 0.05 + au * 0.14, c: ak === 6 ? 25 : 23, g: ak === 6 ? 7 : 0 });
           }
         }
       })();
 
-      /* Butterfly 3D Flight Path (strictly ONE butterfly) */
+      /* Collision-free 3D flight spline: arcs FORWARD & WIDE around HeroStart and HeroEnd */
       var BF_KEYS = [
-        [ 0.00,  0.05,   0.38],
-        [ 0.06,  0.34,   0.18],
-        [ 0.66,  0.86,  -1.50],
-        [ 0.24,  0.64,  -4.50],
-        [-0.76,  0.35,  -8.50],
-        [ 0.48,  0.06, -12.50],
-        [-0.16,  0.36, -16.80],
+        [ 0.00,  0.08,   0.86],
+        [ 0.30,  0.96,   1.52],
+        [ 1.88,  1.24,   1.08],
+        [ 2.24,  0.90,  -0.42],
+        [ 1.32,  0.56,  -2.65],
+        [ 0.12,  0.56,  -5.10],
+        [-0.55,  0.30,  -8.60],
+        [ 0.36,  0.04, -12.60],
+        [-0.22,  0.36, -16.80],
         [ 0.00, -0.78, -21.00],
-        [ 0.34, -1.08, -24.80],
-        [-0.24, -0.82, -28.00],
-        [ 0.56,  0.46, -31.80],
-        [-0.44,  0.84, -35.50],
-        [ 0.00,  0.06, -39.62]
+        [ 0.32, -1.06, -24.80],
+        [-0.28, -0.78, -28.40],
+        [ 0.25,  0.48, -32.40],
+        [-1.28,  1.02, -36.30],
+        [-1.88,  0.72, -37.90],
+        [-0.52,  0.40, -38.12],
+        [ 0.00,  0.08, -39.10]
       ];
       var WATER_Y = -1.62;
 
@@ -757,9 +823,9 @@
           var sx = (rnd() - 0.5) * 18;
           var sy = (rnd() - 0.44) * 11;
           var sz = 3 - rnd() * 56;
-          var col = rnd() < 0.18 ? 6 : (rnd() < 0.35 ? 18 : (rnd() < 0.65 ? 11 : 21));
+          var col = rnd() < 0.22 ? 11 : (rnd() < 0.44 ? 24 : (rnd() < 0.72 ? 17 : 29));
           var gly = rnd() < 0.22 ? 7 : (rnd() < 0.5 ? 6 : 0);
-          STAR_LIST.push({ x: sx, y: sy, z: sz, c: col, g: gly, ph: rnd() * Math.PI * 2, spd: 1.1 + rnd() * 1.9, sz0: 0.14 + rnd() * 0.20 });
+          STAR_LIST.push({ x: sx, y: sy, z: sz, c: col, g: gly, ph: rnd() * Math.PI * 2, spd: 1.1 + rnd() * 1.9, sz0: 0.14 + rnd() * 0.19 });
         }
       })();
 
@@ -782,34 +848,15 @@
               x: nx * R,
               y: ny * R,
               z: nz * R,
-              c: isLit ? (lit > 0.62 ? 11 : 10) : 21,
+              c: isLit ? (lit > 0.62 ? 17 : 29) : 28,
               g: isLit ? (lit > 0.68 ? 14 : (lit > 0.44 ? 11 : 5)) : 1,
-              a: isLit ? (0.35 + lit * 0.55) : 0.22
+              a: isLit ? (0.36 + lit * 0.54) : 0.20
             });
           }
         }
       })();
 
-      /* ---------------- Upward Stardust Release Burst (into Matrix Finale) ---------------- */
-      var BURST_PTS = [];
-      (function buildBurst() {
-        var rnd = seededRand(42071);
-        for (var i = 0; i < 120; i++) {
-          var a = rnd() * Math.PI * 2;
-          var sp = 0.25 + rnd() * 2.1;
-          BURST_PTS.push({
-            dx: Math.cos(a) * sp * 0.9,
-            dy: 0.45 + rnd() * 2.4,
-            dz: (rnd() - 0.5) * 1.4,
-            c: rnd() < 0.4 ? 15 : (rnd() < 0.72 ? 6 : 11),
-            g: rnd() < 0.45 ? 7 : (rnd() < 0.75 ? 6 : 0),
-            sz: 0.08 + rnd() * 0.11,
-            delay: rnd() * 0.38
-          });
-        }
-      })();
-
-      /* ---------------- Trail Ribbon Ring Buffer (zero GC) ---------------- */
+      /* ---------------- Trail Ribbon Ring Buffer (sky-blue sparkles) ---------------- */
       var MAX_TRAIL = 96;
       var trX = new Float32Array(MAX_TRAIL);
       var trY = new Float32Array(MAX_TRAIL);
@@ -825,21 +872,47 @@
         lastTrailEmit = -1;
       }
 
-      /* ---------------- Render 3D ASCII Lily ---------------- */
-      function emitLily(lily, bloom, alphaScale, timeSec, isHeroLight) {
+      /* Shared lily pose helper so perched butterfly moves WITH the wobbling flower */
+      function getLilyPose(lily, timeSec, extraPitch, extraRoll, extraDipY) {
+        var sway = Math.sin(timeSec * 0.85 + lily.x * 1.3 + lily.z * 0.4) * 0.04;
+        var yaw = lily.yaw + sway;
+        var pitch = lily.pitch + Math.cos(timeSec * 0.65 + lily.y) * 0.03 + (extraPitch || 0);
+        var roll = lily.roll + Math.sin(timeSec * 0.5 + lily.z) * 0.025 + (extraRoll || 0);
+        return {
+          lx0: lily.x,
+          ly0: lily.y + (extraDipY || 0),
+          lz0: lily.z,
+          sc: lily.s,
+          cyw: Math.cos(yaw), syw: Math.sin(yaw),
+          cp: Math.cos(pitch), sp: Math.sin(pitch),
+          cr: Math.cos(roll), sr: Math.sin(roll)
+        };
+      }
+
+      function transformByLilyPose(pose, px, py, pz, out) {
+        var x1 = px * pose.cr - py * pose.sr;
+        var y1 = px * pose.sr + py * pose.cr;
+        var z1 = pz;
+        var y2 = y1 * pose.cp - z1 * pose.sp;
+        var z2 = y1 * pose.sp + z1 * pose.cp;
+        var x3 = x1 * pose.cyw + z2 * pose.syw;
+        var z3 = -x1 * pose.syw + z2 * pose.cyw;
+        out[0] = pose.lx0 + x3 * pose.sc;
+        out[1] = pose.ly0 + y2 * pose.sc;
+        out[2] = pose.lz0 + z3 * pose.sc;
+      }
+
+      /* ---------------- Render High-Detail 3D ASCII Lily ---------------- */
+      function emitLily(lily, pose, bloom, alphaScale, isHeroLight) {
         if (alphaScale <= 0.02) return;
         var mesh = lily.hero ? LILY_HERO : LILY_FIELD;
         var pal = LILY_PALETTES[lily.pal];
-        var sway = Math.sin(timeSec * 0.85 + lily.x * 1.3 + lily.z * 0.4) * 0.045;
-        var yaw = lily.yaw + sway;
-        var pitch = lily.pitch + Math.cos(timeSec * 0.65 + lily.y) * 0.035;
-        var roll = lily.roll + Math.sin(timeSec * 0.5 + lily.z) * 0.025;
-        var cyw = Math.cos(yaw), syw = Math.sin(yaw);
-        var cp = Math.cos(pitch), sp = Math.sin(pitch);
-        var cr = Math.cos(roll), sr = Math.sin(roll);
-        var lx0 = lily.x, ly0 = lily.y, lz0 = lily.z, sc = lily.s;
+        var cyw = pose.cyw, syw = pose.syw;
+        var cp = pose.cp, sp = pose.sp;
+        var cr = pose.cr, sr = pose.sr;
+        var lx0 = pose.lx0, ly0 = pose.ly0, lz0 = pose.lz0, sc = pose.sc;
         var Lx = 0.42, Ly = 0.66, Lz = 0.62;
-        var baseCell = lily.hero ? 0.098 : 0.118;
+        var baseCell = lily.hero ? 0.082 : 0.098;
 
         for (var i = 0; i < mesh.length; i++) {
           var pt = mesh[i];
@@ -873,8 +946,8 @@
 
           if (!project(wx, wy, wz)) continue;
 
-          var fog = smoothstep(26.0, 4.5, projZ);
-          if (isHeroLight) fog = Math.max(fog, 0.72);
+          var fog = smoothstep(27.0, 4.5, projZ);
+          if (isHeroLight) fog = Math.max(fog, 0.78);
           var alpha = alphaScale * fog;
           if (alpha < 0.04) continue;
 
@@ -886,46 +959,53 @@
             var ny2 = ny1 * cp - nz * sp, nz2n = ny1 * sp + nz * cp;
             var nx3 = nx1 * cyw + nz2n * syw, nz3 = -nx1 * syw + nz2n * cyw;
             var ndl = Math.abs(nx3 * Lx + ny2 * Ly + nz3 * Lz);
-            var shade = 0.14 + pt.u * 0.44 + ndl * 0.38 + (pt.av > 0.78 ? 0.14 : 0) + (pt.inner ? -0.05 : 0.04);
+            var midrib = (pt.av < 0.14) ? 0.10 : 0.0;
+            var shade = 0.18 + pt.u * 0.42 + ndl * 0.34 + (pt.av > 0.80 ? 0.16 : 0) + midrib + (pt.inner ? -0.04 : 0.05);
             var sNorm = clamp(shade, 0, 1);
             var pi = Math.min(7, Math.floor(sNorm * 7.99));
             colIdx = pal[pi];
-            if (pt.u < 0.18) glyIdx = 1 + (i & 1);
-            else if (pt.av > 0.80) glyIdx = sNorm > 0.62 ? 7 : 5;
+            if (pt.u < 0.16) glyIdx = 1 + (i & 1);
+            else if (pt.av > 0.84) glyIdx = sNorm > 0.64 ? 7 : 5;
+            else if (pt.av < 0.10 && pt.u < 0.72) glyIdx = 4;
             else glyIdx = sNorm > 0.78 ? 13 : (sNorm > 0.56 ? 11 : (sNorm > 0.36 ? 10 : 5));
-            if (lily.hero && pt.u > 0.55 && ndl > 0.72) alpha = Math.min(1, alpha * 1.12);
+            if (lily.hero && pt.u > 0.52 && ndl > 0.68) alpha = Math.min(1, alpha * 1.12);
           } else if (pt.kind === 1) {
-            colIdx = pt.u > 0.65 ? 15 : 14;
+            colIdx = pt.u > 0.55 ? 12 : 8;
             glyIdx = 1;
-            cellPx *= 0.85;
+            cellPx *= 0.82;
           } else if (pt.kind === 2) {
-            colIdx = (i & 1) ? 15 : 11;
+            colIdx = (i & 1) ? 17 : 12;
             glyIdx = (i % 3 === 0) ? 15 : 7;
-            cellPx *= 1.18;
-          } else {
-            colIdx = (i & 1) ? 13 : 12;
+            cellPx *= 1.12;
+          } else if (pt.kind === 3) {
+            colIdx = (i & 1) ? 19 : 18;
             glyIdx = (i % 4 === 0) ? 8 : ((i % 4 === 1) ? 9 : ((i % 4 === 2) ? 2 : 1));
-            alpha *= (1 - pt.u * 0.52);
-            cellPx *= 0.96;
+            alpha *= (1 - pt.u * 0.44);
+            cellPx *= 0.94;
+          } else {
+            colIdx = (pt.av === 0 || pt.u > 0.7) ? 19 : 18;
+            glyIdx = (pt.av === 0) ? 4 : 1;
+            alpha *= (0.78 - pt.u * 0.32);
+            cellPx *= 0.88;
           }
 
-          pushPoint(projX, projY, projZ, clamp(cellPx, 2.2, 18.0), alpha, glyIdx, colIdx);
+          pushPoint(projX, projY, projZ, clamp(cellPx, 2.0, 16.0), alpha, glyIdx, colIdx);
         }
 
         if (project(lx0, ly0, lz0)) {
-          var glowR = 1.15 * sc * projS;
-          if (glowR > 8 && glowR < W * 1.2) {
+          var glowR = 1.24 * sc * projS;
+          if (glowR > 8 && glowR < W * 1.25) {
             ctx.save();
             ctx.globalCompositeOperation = "lighter";
-            ctx.globalAlpha = alphaScale * (lily.pal === "white_pink" ? 0.24 : 0.34) * smoothstep(24, 5, projZ);
-            ctx.drawImage(lily.pal === "white_pink" ? GLOW_WHITE : GLOW_PINK, projX - glowR, projY - glowR, glowR * 2, glowR * 2);
+            ctx.globalAlpha = alphaScale * (lily.pal === "fuchsia" ? 0.36 : 0.30) * smoothstep(25, 5, projZ);
+            ctx.drawImage(lily.pal === "fuchsia" ? GLOW_FUCHSIA : GLOW_PINK, projX - glowR, projY - glowR, glowR * 2, glowR * 2);
             ctx.restore();
           }
         }
       }
 
-      /* ---------------- Render Single 3D Articulated Swallowtail Butterfly ---------------- */
-      var bfPos = [0, 0, 0], bfPos2 = [0, 0, 0];
+      /* ---------------- Render Single ALL-BLUE 3D Swallowtail Butterfly ---------------- */
+      var bfPos = [0, 0, 0], bfPos2 = [0, 0, 0], perchWorld = [0, 0, 0];
       function emitButterfly(tSec, pos, fwd, flap, bank, scale, alphaScale, mirrorWater) {
         if (alphaScale <= 0.02) return;
         var fl = Math.hypot(fwd[0], fwd[1], fwd[2]) || 1;
@@ -946,7 +1026,7 @@
         }
 
         var cFl = Math.cos(flap), sFl = Math.sin(flap);
-        var cellWorld = 0.095 * scale;
+        var cellWorld = 0.086 * scale;
 
         function pushBfPt(lx, ly, lz, cIdx, gIdx, isRim) {
           var wx = pos[0] + (lx * bxx + ly * byx + lz * bzx) * scale;
@@ -960,11 +1040,11 @@
             wy = 2 * WATER_Y - wy;
             wx += Math.sin(tSec * 7.2 + wy * 9.5 + wz * 3.8) * (0.04 + hAbove * 0.045);
             a *= clamp(0.62 - hAbove * 0.16, 0.12, 0.56);
-            if (cIdx === 18) cIdx = 20;
+            if (cIdx === 24 || cIdx === 25) cIdx = 27;
             sizeMul *= 0.94;
           }
           if (!project(wx, wy, wz)) return;
-          pushPoint(projX, projY, projZ, clamp(cellWorld * projS * sizeMul, 2.2, 16.0), a, gIdx, cIdx);
+          pushPoint(projX, projY, projZ, clamp(cellWorld * projS * sizeMul, 2.0, 15.0), a, gIdx, cIdx);
         }
 
         for (var i = 0; i < BF_RIGHT.length; i++) {
@@ -986,18 +1066,18 @@
 
         var gwx = pos[0], gwy = mirrorWater ? (2 * WATER_Y - pos[1]) : pos[1], gwz = pos[2];
         if (project(gwx, gwy, gwz)) {
-          var gr = 1.05 * scale * projS;
+          var gr = 1.10 * scale * projS;
           if (gr > 6 && gr < W) {
             ctx.save();
             ctx.globalCompositeOperation = "lighter";
-            ctx.globalAlpha = alphaScale * (mirrorWater ? 0.16 : 0.36);
-            ctx.drawImage(mirrorWater ? GLOW_CYAN : GLOW_GOLD, projX - gr, projY - gr, gr * 2, gr * 2);
+            ctx.globalAlpha = alphaScale * (mirrorWater ? 0.18 : 0.42);
+            ctx.drawImage(GLOW_BLUE, projX - gr, projY - gr, gr * 2, gr * 2);
             ctx.restore();
           }
         }
       }
 
-      /* ---------------- Render 3D Perspective Water Mirror + Concentric Ripples ---------------- */
+      /* ---------------- Render 3D Perspective Water Mirror + Ripples ---------------- */
       function emitWaterPlane(tSec, bfX, bfZ, bfY, alphaScale) {
         if (alphaScale <= 0.02) return;
         for (var rz = -17; rz >= -35; rz -= 1.35) {
@@ -1014,7 +1094,7 @@
             var distFade = smoothstep(22, 3, projZ) * smoothstep(6.2, 0.8, Math.abs(rx));
             var a = alphaScale * distFade * (bright ? 0.72 : 0.24 + Math.max(0, wave) * 0.16);
             if (a < 0.04) continue;
-            var col = bright ? 20 : 19;
+            var col = bright ? 27 : 26;
             var gly = bright ? 5 : ((Math.abs(Math.floor(rx + rz)) % 3 === 0) ? 4 : 2);
             pushPoint(projX, projY, projZ, clamp(0.16 * projS, 2.2, 13.0), a, gly, col);
           }
@@ -1032,14 +1112,14 @@
               var wz = bfZ + Math.sin(ang) * rad;
               if (!project(wx, WATER_Y + 0.015, wz)) continue;
               var g = phase < 0.35 ? 5 : (phase < 0.7 ? 4 : 0);
-              var c = phase < 0.45 ? 11 : 20;
+              var c = phase < 0.45 ? 25 : 27;
               pushPoint(projX, projY, projZ, clamp(0.14 * projS, 2.2, 12.5), ringAlpha, g, c);
             }
           }
         }
       }
 
-      /* ---------------- Unchanged Matrix Finale (Rain + Typing + White Continuous Heart) ---------------- */
+      /* ---------------- Restored Original Matrix Finale (text ABOVE @ H*0.39, neat small heart BELOW) ---------------- */
       var MATRIX_CHARS = "01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン<>/*+=#";
       var MESSAGE = "Ik houd van jou";
       var rainCols = [];
@@ -1061,18 +1141,23 @@
         }
       }
 
-      var heartPts = [];
       function buildHeartOutline() {
         heartPts = [];
-        var scale = Math.min(W, H) * (H > W ? 0.021 : 0.0195);
+        finaleFontSize = Math.max(28, Math.min(W * 0.088, H * 0.068, 54));
+        finaleTextY = H * 0.39;
+
+        var heartWidth = clamp(Math.min(W * 0.25, H * 0.14), 72, 158);
+        var heartScale = heartWidth / 32.0;
+        var heartHeight = 28.92 * heartScale;
+        heartCY = finaleTextY + finaleFontSize * 1.15 + heartHeight * 0.48;
+
         var cx = W * 0.5;
-        var cy = H * (H > W ? 0.37 : 0.36);
-        var N = 220;
+        var N = 200;
         for (var i = 0; i <= N; i++) {
           var t = (i / N) * Math.PI * 2;
           var x = 16 * Math.pow(Math.sin(t), 3);
           var y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
-          heartPts.push([cx + x * scale, cy + y * scale]);
+          heartPts.push([cx + x * heartScale, heartCY + y * heartScale]);
         }
       }
 
@@ -1102,93 +1187,96 @@
         ctx.restore();
       }
 
-      function drawMatrixMessage(tCycle, globalAlpha) {
-        if (tCycle < T_MSG_START || globalAlpha <= 0.01) return;
-        var p = clamp((tCycle - T_MSG_START) / (T_MSG_END - T_MSG_START), 0, 1);
-        var shownCount = Math.min(MESSAGE.length, Math.floor(p * (MESSAGE.length + 0.35)));
-        var fontSize = clamp(Math.round(Math.min(W * 0.088, 52)), 26, 52);
-        var tx = W * 0.5;
-        var ty = H * (H > W ? 0.64 : 0.66);
+      function drawFinale(tCycle, globalAlpha, tAbs) {
+        drawMatrixRain(0.14 * globalAlpha, tAbs);
 
-        var out = "";
-        for (var i = 0; i < shownCount; i++) {
-          var ch = MESSAGE.charAt(i);
-          if (i === shownCount - 1 && p < 0.98 && ch !== " ") {
-            var decodeProg = (p * MESSAGE.length) - i;
-            if (decodeProg < 0.55) {
-              var k = Math.abs(Math.floor(tCycle * 42 + i * 13)) % MATRIX_CHARS.length;
-              ch = MATRIX_CHARS.charAt(k);
+        /* 1. Centered monospace text "Ik houd van jou" at H * 0.39 */
+        if (tCycle >= T_MSG_START && globalAlpha > 0.01) {
+          var pm = clamp((tCycle - T_MSG_START) / (T_MSG_END - T_MSG_START), 0, 1);
+          var shownCount = Math.min(MESSAGE.length, Math.floor(pm * (MESSAGE.length + 0.35)));
+          var tx = W * 0.5;
+          var ty = finaleTextY;
+
+          var out = "";
+          for (var i = 0; i < shownCount; i++) {
+            var ch = MESSAGE.charAt(i);
+            if (i === shownCount - 1 && pm < 0.98 && ch !== " ") {
+              var decodeProg = (pm * MESSAGE.length) - i;
+              if (decodeProg < 0.55) {
+                var k = Math.abs(Math.floor(tCycle * 42 + i * 13)) % MATRIX_CHARS.length;
+                ch = MATRIX_CHARS.charAt(k);
+              }
             }
+            out += ch;
           }
-          out += ch;
-        }
 
-        ctx.save();
-        ctx.font = "700 " + fontSize + 'px "Cascadia Mono", "Consolas", "Lucida Console", "Courier New", monospace';
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.globalAlpha = globalAlpha;
-        ctx.shadowColor = "rgba(0, 255, 65, 0.85)";
-        ctx.shadowBlur = 18;
-        ctx.fillStyle = "#00ff41";
-        ctx.fillText(out, tx, ty);
-        ctx.shadowBlur = 6;
-        ctx.fillStyle = "rgba(216, 255, 226, 0.86)";
-        ctx.fillText(out, tx, ty);
-
-        if (Math.floor(tCycle * 2.4) % 2 === 0 || p < 0.99) {
-          var tw = ctx.measureText(out).width;
-          ctx.shadowBlur = 12;
+          ctx.save();
+          ctx.font = "700 " + finaleFontSize + 'px "Cascadia Mono", "Consolas", "Lucida Console", "Courier New", monospace';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.globalAlpha = globalAlpha;
+          ctx.shadowColor = "rgba(0, 255, 65, 0.85)";
+          ctx.shadowBlur = 16;
           ctx.fillStyle = "#00ff41";
-          ctx.fillRect(tx + tw * 0.5 + 6, ty - fontSize * 0.42, Math.max(8, fontSize * 0.30), fontSize * 0.82);
+          ctx.fillText(out, tx, ty);
+          ctx.shadowBlur = 5;
+          ctx.fillStyle = "rgba(216, 255, 226, 0.88)";
+          ctx.fillText(out, tx, ty);
+
+          if (Math.floor(tCycle * 2.4) % 2 === 0 || pm < 0.99) {
+            var tw = ctx.measureText(out).width;
+            ctx.shadowBlur = 10;
+            ctx.fillStyle = "#00ff41";
+            ctx.fillRect(tx + tw * 0.5 + 5, ty - finaleFontSize * 0.42, Math.max(7, finaleFontSize * 0.28), finaleFontSize * 0.82);
+          }
+          ctx.restore();
         }
-        ctx.restore();
-      }
 
-      function drawHeartOutline(tCycle, globalAlpha) {
-        if (tCycle < T_HEART_START || globalAlpha <= 0.01 || heartPts.length < 4) return;
-        var p = easeInOutSine(clamp((tCycle - T_HEART_START) / (T_HEART_END - T_HEART_START), 0, 1));
-        var pulse = 1;
-        if (tCycle > T_HEART_END) {
-          pulse = 1 + Math.sin((tCycle - T_HEART_END) * 3.8) * 0.022;
-        }
-        var maxIdx = Math.max(1, Math.floor(p * (heartPts.length - 1)));
-        var cx = W * 0.5;
-        var cy = H * (H > W ? 0.37 : 0.36);
+        /* 2. Small continuous white outline heart drawn directly UNDERNEATH the text */
+        if (tCycle >= T_HEART_START && globalAlpha > 0.01 && heartPts.length >= 4) {
+          var ph = easeInOutSine(clamp((tCycle - T_HEART_START) / (T_HEART_END - T_HEART_START), 0, 1));
+          var pulse = 1;
+          if (tCycle > T_HEART_END) {
+            pulse = 1 + Math.sin((tCycle - T_HEART_END) * 3.8) * 0.025;
+          }
+          var maxIdx = Math.max(1, Math.floor(ph * (heartPts.length - 1)));
+          var hcx = W * 0.5;
+          var hcy = heartCY;
 
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.scale(pulse, pulse);
-        ctx.translate(-cx, -cy);
-        ctx.globalAlpha = globalAlpha;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
+          ctx.save();
+          ctx.translate(hcx, hcy);
+          ctx.scale(pulse, pulse);
+          ctx.translate(-hcx, -hcy);
+          ctx.globalAlpha = globalAlpha;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
 
-        ctx.beginPath();
-        ctx.moveTo(heartPts[0][0], heartPts[0][1]);
-        for (var i = 1; i <= maxIdx; i++) {
-          ctx.lineTo(heartPts[i][0], heartPts[i][1]);
-        }
-        ctx.shadowColor = "rgba(255, 255, 255, 0.9)";
-        ctx.shadowBlur = 18;
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.48)";
-        ctx.lineWidth = Math.max(4.5, Math.min(W, H) * 0.010);
-        ctx.stroke();
-
-        ctx.shadowBlur = 6;
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = Math.max(2.2, Math.min(W, H) * 0.0046);
-        ctx.stroke();
-
-        if (p < 0.999) {
-          var tip = heartPts[maxIdx];
-          ctx.shadowBlur = 20;
-          ctx.fillStyle = "#ffffff";
           ctx.beginPath();
-          ctx.arc(tip[0], tip[1], 4.2, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.moveTo(heartPts[0][0], heartPts[0][1]);
+          for (var j = 1; j <= maxIdx; j++) {
+            ctx.lineTo(heartPts[j][0], heartPts[j][1]);
+          }
+          ctx.shadowColor = "rgba(255, 255, 255, 0.88)";
+          ctx.shadowBlur = 12;
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+          ctx.lineWidth = Math.max(3.6, Math.min(W, H) * 0.0085);
+          ctx.stroke();
+
+          ctx.shadowBlur = 4;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = Math.max(2.0, Math.min(W, H) * 0.0045);
+          ctx.stroke();
+
+          if (ph < 0.999) {
+            var tip = heartPts[maxIdx];
+            ctx.shadowBlur = 16;
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(tip[0], tip[1], 3.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
         }
-        ctx.restore();
       }
 
       /* ---------------- Master Render Loop (120 Hz capable) ---------------- */
@@ -1224,8 +1312,8 @@
 
         /* ---------- BOTANICAL 3D ASCII WORLD (0.0s .. 18.6s) ---------- */
         var botAlpha = 1;
-        if (t > 17.0) {
-          botAlpha = 1 - smoothstep(17.0, T_BOTANIC_END, t);
+        if (t > 17.2) {
+          botAlpha = 1 - smoothstep(17.2, T_BOTANIC_END, t);
         } else if (t < 0.45) {
           botAlpha = smoothstep(0.0, 0.45, t);
         }
@@ -1234,11 +1322,11 @@
           resetPoints();
 
           var bfU = 0;
-          if (t > 2.15 && t < 16.55) {
-            var u0 = (t - 2.15) / (16.55 - 2.15);
+          if (t > T_TAKEOFF && t < T_LAND) {
+            var u0 = (t - T_TAKEOFF) / (T_LAND - T_TAKEOFF);
             bfU = smoothstep(0, 0.08, u0) * 0.08 + clamp((u0 - 0.08) / 0.84, 0, 1) * 0.84 + smoothstep(0.92, 1.0, u0) * 0.08;
             bfU = clamp(bfU, 0, 1);
-          } else if (t >= 16.55) {
+          } else if (t >= T_LAND) {
             bfU = 1;
           }
 
@@ -1253,23 +1341,24 @@
           }
 
           /* Continuous zero-cut 3D camera choreography */
-          var p1 = easeInOutSine(clamp(t / 2.2, 0, 1));
-          var c1x = lerp(-0.18, 0.34, p1), c1y = lerp(0.28, 0.14, p1), c1z = lerp(5.15, 3.85, p1);
-          var t1x = 0.0, t1y = -0.04, t1z = 0.0;
-          var r1 = lerp(-0.04, 0.03, p1);
+          var p1 = easeInOutSine(clamp(t / T_TAKEOFF, 0, 1));
+          var c1x = lerp(-0.18, 0.28, p1), c1y = lerp(0.28, 0.22, p1), c1z = lerp(5.45, 4.45, p1);
+          var t1x = 0.0, t1y = -0.02, t1z = 0.0;
+          var r1 = lerp(-0.03, 0.02, p1);
 
-          var sideOrbit = -1.95 * Math.sin(smoothstep(2.2, 5.2, t) * Math.PI);
-          var waveX = Math.sin(t * 1.15) * 0.58 * smoothstep(4.2, 5.6, t) * (1 - smoothstep(13.2, 15.2, t));
-          var waterDip = smoothstep(9.2, 11.4, t) * (1 - smoothstep(12.6, 14.4, t));
-          var followCx = bfPos[0] * 0.55 + sideOrbit + waveX;
-          var followCy = bfPos[1] * 0.50 + 0.62 - waterDip * 0.68;
-          var followCz = bfPos[2] + lerp(4.15, 4.35, smoothstep(4.5, 6.5, t)) - waterDip * 0.25;
-          var followTx = bfPos[0] * 0.85;
-          var followTy = lerp(bfPos[1] * 0.78, WATER_Y + 0.38, waterDip * 0.72);
-          var followTz = bfPos[2] - 1.25;
-          var followR = Math.sin(t * 0.95) * 0.075 * smoothstep(2.4, 4.0, t) * (1 - smoothstep(14.5, 16.5, t));
+          var orbitPull = Math.sin(smoothstep(1.85, 5.10, t) * Math.PI);
+          var sideOrbit = 1.35 * orbitPull;
+          var waveX = Math.sin(t * 1.15) * 0.50 * smoothstep(4.2, 5.6, t) * (1 - smoothstep(13.0, 14.8, t));
+          var waterDip = smoothstep(8.8, 11.0, t) * (1 - smoothstep(12.2, 14.0, t));
+          var followCx = bfPos[0] * 0.58 + sideOrbit + waveX;
+          var followCy = bfPos[1] * 0.52 + 0.65 - waterDip * 0.66;
+          var followCz = bfPos[2] + lerp(4.75, 4.45, smoothstep(4.2, 6.2, t)) + orbitPull * 1.15 - waterDip * 0.25;
+          var followTx = bpOrZero(bfPos[0] * 0.78);
+          var followTy = lerp(bfPos[1] * 0.74, WATER_Y + 0.38, waterDip * 0.72);
+          var followTz = bfPos[2] - 1.15;
+          var followR = Math.sin(t * 0.95) * 0.065 * smoothstep(2.4, 4.0, t) * (1 - smoothstep(14.0, 15.8, t));
 
-          var wFollow = easeInOutSine(smoothstep(1.95, 3.15, t));
+          var wFollow = easeInOutSine(smoothstep(1.80, 3.05, t));
           var cx0 = lerp(c1x, followCx, wFollow);
           var cy0 = lerp(c1y, followCy, wFollow);
           var cz0 = lerp(c1z, followCz, wFollow);
@@ -1278,13 +1367,13 @@
           var tz0 = lerp(t1z, followTz, wFollow);
           var roll = lerp(r1, followR, wFollow);
 
-          var wEnd = easeInOutSine(smoothstep(14.2, 16.6, t));
-          var pEnd = easeInOutSine(clamp((t - 16.0) / 2.6, 0, 1));
-          cx0 = lerp(cx0, lerp(-0.28, 0.12, pEnd), wEnd);
-          cy0 = lerp(cy0, lerp(0.28, 0.12, pEnd), wEnd);
-          cz0 = lerp(cz0, lerp(-35.85, -36.20, pEnd), wEnd);
+          var wEnd = easeInOutSine(smoothstep(13.5, T_LAND, t));
+          var pEnd = easeInOutSine(clamp((t - 15.6) / 2.6, 0, 1));
+          cx0 = lerp(cx0, lerp(-0.42, 0.14, pEnd), wEnd);
+          cy0 = lerp(cy0, lerp(0.32, 0.16, pEnd), wEnd);
+          cz0 = lerp(cz0, lerp(-34.65, -35.25, pEnd), wEnd);
           tx0 = lerp(tx0, 0.0, wEnd);
-          ty0 = lerp(ty0, 0.0, wEnd);
+          ty0 = lerp(ty0, 0.02, wEnd);
           tz0 = lerp(tz0, -40.0, wEnd);
           roll = lerp(roll, lerp(0.0, -0.02, pEnd), wEnd);
 
@@ -1324,48 +1413,94 @@
             emitWaterPlane(tAbs, bfPos[0], bfPos[2], bfPos[1], waterAlpha);
           }
 
-          /* 4. Giant 3D ASCII Lilies (pink / dark-pink / light-pink / silver-white) */
-          var heroBloom = easeOutCubic(clamp(t / 1.75, 0.12, 1));
+          /* 4. High-detail 3D ASCII Lilies */
+          var heroBloom = easeOutCubic(clamp(t / 1.70, 0.14, 1));
+          var startPose = null, endPose = null;
           for (var li = 0; li < LILY_LIST.length; li++) {
             var lily = LILY_LIST[li];
             var dz = Math.abs(lily.z - camPosZ);
-            if (dz > 32 && !lily.hero) continue;
+            if (dz > 31 && !lily.hero) continue;
+
+            var exPitch = 0, exRoll = 0, exDipY = 0;
+            if (lily.tBorn === 0.0 && t > T_TAKEOFF && t < T_TAKEOFF + 2.4) {
+              var dtOff = t - T_TAKEOFF;
+              var kickOsc = Math.sin(dtOff * 7.2) * Math.exp(-dtOff * 2.4);
+              exPitch = -0.10 * kickOsc;
+              exRoll = -0.05 * Math.sin(dtOff * 5.8) * Math.exp(-dtOff * 2.4);
+              exDipY = 0.06 * kickOsc;
+            }
+            if (lily.tEnd && t >= T_LAND) {
+              var dtLand = t - T_LAND;
+              var decay = Math.exp(-dtLand * 1.95);
+              var osc = Math.sin(dtLand * 7.4) * decay;
+              exPitch = 0.22 * osc;
+              exRoll = 0.09 * Math.sin(dtLand * 5.8) * decay;
+              exDipY = -0.18 * osc;
+            }
+
+            var pose = getLilyPose(lily, tAbs, exPitch, exRoll, exDipY);
+            if (lily.tBorn === 0.0) startPose = pose;
+            if (lily.tEnd) endPose = pose;
+
             var blm = lily.tBorn === 0.0 ? heroBloom : 1.0;
-            var lAlpha = botAlpha * (lily.tEnd ? smoothstep(12.5, 15.2, t) : 1.0);
-            if (lily.tBorn === 0.0 && t > 7.5) lAlpha = 0;
+            var lAlpha = botAlpha * (lily.tEnd ? smoothstep(12.2, 14.8, t) : 1.0);
+            if (lily.tBorn === 0.0 && t > 7.8) lAlpha = 0;
             if (lAlpha > 0.02) {
-              emitLily(lily, blm, lAlpha, tAbs, lily.tBorn === 0.0 || !!lily.tEnd);
+              emitLily(lily, pose, blm, lAlpha, lily.tBorn === 0.0 || !!lily.tEnd);
             }
           }
 
-          /* 5. Single 3D Swallowtail Butterfly + mirror reflection on water */
-          var isFlying = (t > 2.15 && t < 16.55);
-          var flapFreq = isFlying ? 11.2 : 2.1;
-          var flapAmp = isFlying ? 0.88 : 0.38;
-          var flap = 0.22 + Math.sin(tAbs * flapFreq) * flapAmp;
-          var bank = isFlying ? clamp(Math.sin(bfU * Math.PI * 6.0) * 0.42, -0.45, 0.45) : 0.05;
-          var bfScale = lerp(0.54, 0.72, smoothstep(1.3, 2.5, t));
-          if (t >= 16.55) bfScale = 0.62;
-          var bfAlpha = botAlpha * smoothstep(1.45, 2.15, t);
+          /* 5. Single ALL-BLUE 3D Swallowtail Butterfly — locked to HeroStart / HeroEnd wobble */
+          var isFlying = (t > T_TAKEOFF && t < T_LAND);
+          var bfDrawPos = bfPos;
+          if (!isFlying && t <= T_TAKEOFF && startPose) {
+            transformByLilyPose(startPose, 0.0, 0.055, 0.60, perchWorld);
+            bfDrawPos = perchWorld;
+          } else if (t >= T_LAND && endPose) {
+            transformByLilyPose(endPose, 0.0, 0.055, 0.62, perchWorld);
+            bfDrawPos = perchWorld;
+          } else if (t > T_LAND - 0.35 && endPose) {
+            var snapW = smoothstep(T_LAND - 0.35, T_LAND, t);
+            transformByLilyPose(endPose, 0.0, 0.055, 0.62, perchWorld);
+            bfPos[0] = lerp(bfPos[0], perchWorld[0], snapW);
+            bfPos[1] = lerp(bfPos[1], perchWorld[1], snapW);
+            bfPos[2] = lerp(bfPos[2], perchWorld[2], snapW);
+            bfDrawPos = bfPos;
+          } else if (t < T_TAKEOFF + 0.35 && startPose) {
+            var leaveW = 1 - smoothstep(T_TAKEOFF, T_TAKEOFF + 0.35, t);
+            transformByLilyPose(startPose, 0.0, 0.055, 0.60, perchWorld);
+            bfPos[0] = lerp(bfPos[0], perchWorld[0], leaveW);
+            bfPos[1] = lerp(bfPos[1], perchWorld[1], leaveW);
+            bfPos[2] = lerp(bfPos[2], perchWorld[2], leaveW);
+            bfDrawPos = bfPos;
+          }
+
+          var flapFreq = isFlying ? 11.4 : 2.0;
+          var flapAmp = isFlying ? 0.88 : 0.34;
+          var flap = 0.24 + Math.sin(tAbs * flapFreq) * flapAmp;
+          var bank = isFlying ? clamp(Math.sin(bfU * Math.PI * 6.0) * 0.42, -0.45, 0.45) : 0.04;
+          var bfScale = lerp(0.56, 0.72, smoothstep(1.3, 2.5, t));
+          if (t >= T_LAND) bfScale = 0.62;
+          var bfAlpha = botAlpha * smoothstep(1.25, 1.95, t);
           if (bfAlpha > 0.02) {
             var viewFwd = isFlying ? fwd : [0.06, 0.62, -0.78];
-            if (t >= 16.55) viewFwd = [-0.08, 0.64, -0.76];
-            emitButterfly(tAbs, bfPos, viewFwd, flap, bank, bfScale, bfAlpha, false);
-            if (waterAlpha > 0.05 && bfPos[1] > WATER_Y && bfPos[1] < WATER_Y + 2.3) {
-              emitButterfly(tAbs, bfPos, viewFwd, flap, bank, bfScale, bfAlpha * waterAlpha, true);
+            if (t >= T_LAND) viewFwd = [-0.08, 0.64, -0.76];
+            emitButterfly(tAbs, bfDrawPos, viewFwd, flap, bank, bfScale, bfAlpha, false);
+            if (waterAlpha > 0.05 && bfDrawPos[1] > WATER_Y && bfDrawPos[1] < WATER_Y + 2.3) {
+              emitButterfly(tAbs, bfDrawPos, viewFwd, flap, bank, bfScale, bfAlpha * waterAlpha, true);
             }
           }
 
-          /* 6. 3D ASCII stardust trail behind butterfly */
+          /* 6. Soft sky-blue trail behind butterfly while flying */
           if (isFlying && (!trailInit || tAbs - lastTrailEmit > 0.03)) {
             trailInit = true;
             lastTrailEmit = tAbs;
-            var spread = (trHead & 1) ? 0.22 : -0.22;
-            trX[trHead] = bfPos[0] + spread * Math.cos(tAbs * 3.1);
-            trY[trHead] = bfPos[1] + (Math.sin(tAbs * 5.7) * 0.08);
-            trZ[trHead] = bfPos[2] + 0.14;
+            var spread = (trHead & 1) ? 0.20 : -0.20;
+            trX[trHead] = bfDrawPos[0] + spread * Math.cos(tAbs * 3.1);
+            trY[trHead] = bfDrawPos[1] + Math.sin(tAbs * 5.7) * 0.07;
+            trZ[trHead] = bfDrawPos[2] + 0.14;
             trAge[trHead] = 0;
-            trCol[trHead] = (trHead % 3 === 0) ? 15 : ((trHead % 3 === 1) ? 18 : 6);
+            trCol[trHead] = (trHead % 3 === 0) ? 25 : ((trHead % 3 === 1) ? 23 : 21);
             trGly[trHead] = (trHead % 2 === 0) ? 7 : 0;
             trHead = (trHead + 1) % MAX_TRAIL;
           }
@@ -1373,44 +1508,27 @@
             var age = trAge[ti];
             if (age > 2.2) continue;
             trAge[ti] = age + dt;
-            trY[ti] += dt * 0.05;
+            trY[ti] += dt * 0.04;
             if (!project(trX[ti], trY[ti], trZ[ti])) continue;
             var ta = (1 - age / 2.2) * botAlpha * 0.85;
-            pushPoint(projX, projY, projZ, clamp(0.11 * projS * (1 - age * 0.25), 2.0, 11.0), ta, trGly[ti], trCol[ti]);
-          }
-
-          /* 7. Upward ASCII stardust burst off final hero lily */
-          if (t > 16.55) {
-            var bAge = t - 16.55;
-            for (var bi = 0; bi < BURST_PTS.length; bi++) {
-              var bp = BURST_PTS[bi];
-              var bt = bAge - bp.delay;
-              if (bt <= 0) continue;
-              var bx = bp.dx * bt * 1.15;
-              var by = 0.08 + bp.dy * bt * 0.95 - bt * bt * 0.24;
-              var bz = -39.65 + bp.dz * bt;
-              if (!project(bx, by, bz)) continue;
-              var ba = (1 - smoothstep(0.6, 1.9, bt)) * smoothstep(0.0, 0.14, bt);
-              pushPoint(projX, projY, projZ, clamp(bp.sz * projS, 2.0, 11.5), ba, bp.g, bp.c);
-            }
+            pushPoint(projX, projY, projZ, clamp(0.11 * projS * (1 - age * 0.25), 2.0, 10.5), ta, trGly[ti], trCol[ti]);
           }
 
           flushPoints();
         }
 
-        /* ---------- UNCHANGED MATRIX FINALE (18.25s .. 25.0s) ---------- */
+        /* ---------- RESTORED ORIGINAL MATRIX FINALE (18.25s .. 25.0s) ---------- */
         if (t >= T_FINALE_START) {
           var finIn = smoothstep(T_FINALE_START, T_FINALE_START + 0.55, t);
           var finOut = 1 - smoothstep(T_HOLD_FADE, CYCLE, t);
-          var finAlpha = finIn * finOut;
-          drawMatrixRain(0.18 * finAlpha, tAbs);
-          drawMatrixMessage(t, finAlpha);
-          drawHeartOutline(t, finAlpha);
+          drawFinale(t, finIn * finOut, tAbs);
         }
 
         updateCmdConsole(loopIdx, t);
         requestAnimationFrame(frame);
       }
+
+      function bpOrZero(v) { return isFinite(v) ? v : 0; }
 
       resize();
       requestAnimationFrame(frame);
